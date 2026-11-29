@@ -6,6 +6,7 @@ network; the embedding cache goes to the test's own temporary directory.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
@@ -14,6 +15,7 @@ from unittest.mock import patch
 
 import pytest
 
+import telarch_evals
 from telarch_evals.cli import build_parser, main
 from telarch_evals.memory import DENSE_FUSIONS, MAX_CANDIDATES, MAX_WIDEN, TelarchMemory, Unit
 
@@ -119,7 +121,10 @@ def test_dense_off_never_imports_the_dense_module(tmp_path: Path) -> None:
         "assert 'telarch_evals.dense' not in sys.modules\n"
         "assert 'fastembed' not in sys.modules\n"
     )
-    done = subprocess.run([sys.executable, "-c", code, str(tmp_path / "m")], capture_output=True, text=True)
+    # The child imports the same telarch_evals package as this test run.
+    package_root = str(Path(telarch_evals.__file__).resolve().parents[1])
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, [package_root, os.environ.get("PYTHONPATH")]))}
+    done = subprocess.run([sys.executable, "-c", code, str(tmp_path / "m")], capture_output=True, text=True, env=env)
     assert done.returncode == 0, done.stderr
 
 
