@@ -81,10 +81,11 @@ class EmbedCache:
         self.path = root / f"{name}-{hashlib.sha256(model.encode('utf-8')).hexdigest()[:12]}.sqlite"
         self._lock = threading.Lock()
         self._db = sqlite3.connect(self.path, timeout=120, check_same_thread=False)
+        self._db.execute("PRAGMA page_size = 16384")  # a new file only: several vectors to a page, none split
         with self._lock, self._db:
             self._db.execute("CREATE TABLE IF NOT EXISTS meta (name TEXT PRIMARY KEY, value TEXT NOT NULL)")
             self._db.execute("CREATE TABLE IF NOT EXISTS vectors (kind TEXT NOT NULL, sha256 BLOB NOT NULL, "
-                             "vector BLOB NOT NULL, PRIMARY KEY (kind, sha256)) WITHOUT ROWID")
+                             "vector BLOB NOT NULL, PRIMARY KEY (kind, sha256))")
             row = self._db.execute("SELECT value FROM meta WHERE name = 'model'").fetchone()
             if row is None:
                 self._db.execute("INSERT INTO meta VALUES ('model', ?)", (model,))
