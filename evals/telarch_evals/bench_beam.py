@@ -41,11 +41,22 @@ def _batches(chat: list) -> list[dict]:
     return batches
 
 
-def units_for(chat: list) -> list[Unit]:
+BEAM_UNITS = ("turn", "message")  # --beam-unit: what one stored unit is; turn is the default
+
+
+def units_for(chat: list, *, unit: str = "turn") -> list[Unit]:
     """One unit per turn. BEAM stamps a batch's time_anchor on one turn (the first, in every 100K-10M chat), and
     every turn in the batch takes it as its `date`: the latest anchor at or before the turn, or the batch's first
     anchor for turns before it. Only the turn that carries the anchor shows it (`[anchor]` before its text), so the
-    text every arm stores and renders is unchanged; the date reaches the reader only through --resolve-dates."""
+    text every arm stores and renders is unchanged; the date reaches the reader only through --resolve-dates.
+
+    With unit="message" (--beam-unit message), one unit per message instead: uid `<batch>:<turn>:<message>`, the
+    message index counting the messages the turn unit keeps (empty ones are skipped). Each takes its turn's
+    session and date, and its text is the `role: content` line it contributes to the turn unit. The `[anchor]`
+    line goes before the first kept message of the turn that shows it, so a turn's message units, joined with a
+    newline, give the turn unit's text and what it renders."""
+    if unit not in BEAM_UNITS:
+        raise ValueError(f"unknown BEAM unit {unit!r}: one of {', '.join(BEAM_UNITS)}")
     units: list[Unit] = []
     for bi, batch in enumerate(_batches(chat)):
         groups: list[tuple[int, list[dict], str]] = []
@@ -60,6 +71,13 @@ def units_for(chat: list) -> list[Unit]:
             anchor = own or anchor
             text = "\n".join(f"{m.get('role', 'user')}: {str(m['content']).strip()}" for m in messages)
             session = f"{batch.get('plan', '')}/batch-{batch.get('batch_number', bi)}"
+            if unit == "message":
+                for mi, m in enumerate(messages):
+                    line = f"{m.get('role', 'user')}: {str(m['content']).strip()}"
+                    units.append(Unit(uid=f"{bi}:{ti}:{mi}", session=session, order=(bi, ti, mi), date=anchor,
+                                      text=line, rendered=(f"[{own}]\n" if own and mi == 0 else "") + line,
+                                      turns=[{"role": m.get("role", "user"), "content": str(m["content"])}]))
+                continue
             units.append(Unit(uid=f"{bi}:{ti}", session=session, order=(bi, ti), date=anchor, text=text,
                               rendered=(f"[{own}]\n" if own else "") + text,
                               turns=[{"role": m.get("role", "user"), "content": str(m["content"])} for m in messages]))
@@ -95,7 +113,9 @@ def _clean(value: Any) -> Any:
 
 def run(ctx: Context, *, size: str = "100K", conversations: list[str] | None = None, per_ability: int | None = None,
         abilities: list[str] | None = None, data_dir: Path | None = None, official: BeamOfficial | None = None,
-        reader_max_tokens: int = 2048) -> Path:
+        reader_max_tokens: int = 2048, beam_unit: str = "turn") -> Path:
+    if beam_unit not in BEAM_UNITS:
+        raise ValueError(f"unknown BEAM unit {beam_unit!r}: one of {', '.join(BEAM_UNITS)}")
     official = official or BeamOfficial()
     abilities = abilities or list(BEAM_ABILITIES)
     every = sorted(p.name for p in Path(data_dir).iterdir() if p.is_dir()) if data_dir else beam_conversations(size)
@@ -107,6 +127,8 @@ def run(ctx: Context, *, size: str = "100K", conversations: list[str] | None = N
         conv_ids = [c for c in conv_ids if c in read.selected]
     config = base_config(ctx, {"benchmark": "beam", "size": size, "conversations": conv_ids,
                                "per_ability": per_ability, "abilities": abilities, "reader_max_tokens": reader_max_tokens})
+    if beam_unit != "turn":  # absent otherwise, so earlier runs' configs and their resumes are unchanged
+        config["beam_unit"] = beam_unit
     sources = [record("beam/compute_metrics.py"), record("beam/prompts.py")]
     for conv in conv_ids:
         for name in ("chat.json", "probing_questions/probing_questions.json"):
@@ -133,7 +155,8 @@ def run(ctx: Context, *, size: str = "100K", conversations: list[str] | None = N
             if not todo:
                 continue
             chat = load_chat(size, conv, data_dir)
-            units = units_for(chat)
+            # The default call stays units_for(chat), as before --beam-unit.
+            units = units_for(chat) if beam_unit == "turn" else units_for(chat, unit=beam_unit)
             del chat
             history_id = f"{size}/{conv}"
             ingest = ctx.system.open(history_id, units)
