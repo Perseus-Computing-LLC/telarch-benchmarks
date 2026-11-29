@@ -30,7 +30,7 @@ from . import (
 )
 from .common import Context, OfflineClient
 from .llm import Cache, ChatClient, Meter
-from .memory import COUNTERS, PLANNERS, RANKERS, make_system
+from .memory import COUNTERS, DENSE_FUSIONS, PLANNERS, RANKERS, make_system
 from .official import BEAM_ABILITIES
 from .runlog import tombstone, verify
 from .sources import (
@@ -120,6 +120,15 @@ def _common(p: argparse.ArgumentParser) -> None:
                         "(user-turn BM25, session coherence and 80-token conversational envelope)")
     g.add_argument("--word-forms", action="store_true",
                    help="pass word_forms=True to Kibisis search_keys (Porter-stem word-form expansion; default: off)")
+    g.add_argument("--dense", metavar="MODEL",
+                   help="add a local embedding score to the candidate ranking: a fastembed (ONNX, CPU) model name, "
+                        "e.g. BAAI/bge-small-en-v1.5; every unit of the history is scored (needs the 'dense' extra; "
+                        "telarch only; default: off)")
+    g.add_argument("--dense-fusion", choices=list(DENSE_FUSIONS), default="weighted",
+                   help="with --dense: weighted (word score / its max + weight x dense score / its max; default) or "
+                        "rrf (reciprocal rank fusion of the two orderings, k = 60)")
+    g.add_argument("--dense-weight", type=float, default=1.0,
+                   help="with --dense --dense-fusion weighted: the weight of the dense score (default 1.0)")
     m = p.add_argument_group("models")
     m.add_argument("--reader-model", help="model that answers the questions")
     m.add_argument("--judge-model", help="judge model (default: the benchmark's official judge)")
@@ -534,6 +543,8 @@ def main(argv: list[str] | None = None) -> int:
             or getattr(args, "max_items_from_rounds", False)) and args.system != "telarch":
         raise SystemExit("--max-items, --max-items-file and --max-items-from-rounds cap the telarch system's "
                          "packed items")
+    if getattr(args, "dense", None) and args.system != "telarch":
+        raise SystemExit("--dense adds an embedding score to the telarch system's candidate ranking")
     if getattr(args, "pack", "flat") == "two-pass":
         if args.system != "telarch" or bench != "longmemeval":
             raise SystemExit("--pack two-pass renders the telarch system's packed rounds as LongMemEval history: "
@@ -590,7 +601,10 @@ def main(argv: list[str] | None = None) -> int:
                                  "max_items_from_rounds": args.max_items_from_rounds,
                                  "pack": args.pack,
                                  "ranker": args.ranker,
-                                 "word_forms": args.word_forms} if args.system == "telarch" else {}))
+                                 "word_forms": args.word_forms,
+                                 "dense": args.dense,
+                                 "dense_fusion": args.dense_fusion,
+                                 "dense_weight": args.dense_weight} if args.system == "telarch" else {}))
         runs_root = args.runs_dir or home() / ("screens" if args.retrieval_only else "runs")
         ctx = Context(runs_root=runs_root, workdir=workdir, system=system, reader=reader, judge=judge, meter=meter,
                       workers=args.workers, max_usd=args.max_usd, resume=args.resume,
