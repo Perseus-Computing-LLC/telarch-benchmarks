@@ -156,6 +156,8 @@ RANKERS = {
                 "exist), + 0.35 x top-3 same-session peer score / log2(2 + session_units), and 80-token same-session "
                 "conversational envelope"),
 }
+# --dense: how the local embedding score joins the word score (telarch_evals/dense.py; off by default).
+DENSE_FUSIONS = ("weighted", "rrf")
 COUNTERS = ("o200k", "heuristic")
 # How the reader sees the packed rounds (--pack, telarch P14.4); the config records the mode only when not flat.
 PACKS = {
@@ -353,7 +355,9 @@ class TelarchMemory:
                  cache_mb: int | None = None, window: int = 0, pair_window: int = 0, scoring: str = "mix",
                  max_items: int = 0, max_items_file: Path | str | None = None,
                  max_items_from_rounds: bool = False, pack: str = "flat",
-                 ranker: str = "bm25", word_forms: bool = False) -> None:
+                 ranker: str = "bm25", word_forms: bool = False,
+                 dense: str | None = None, dense_fusion: str = "weighted", dense_weight: float = 1.0,
+                 dense_embedder: Any = None, dense_cache: Path | str | None = None) -> None:
         from harpe import ContextBudgetEngine, PrunePolicy
 
         try:
@@ -396,6 +400,28 @@ class TelarchMemory:
         self.scoring = scoring
         self.ranker = ranker
         self.word_forms = bool(word_forms)
+        # --dense MODEL: a local embedding score for every unit of the open history, fused in _rank (None: off).
+        self.dense = dense or None
+        self.dense_fusion = dense_fusion
+        self.dense_weight = float(dense_weight)
+        self._dense: Any = None
+        self._dense_s = 0.0
+        if self.dense:
+            if dense_fusion not in DENSE_FUSIONS:
+                raise ValueError(f"dense fusion must be one of {', '.join(DENSE_FUSIONS)}")
+            if not self.dense_weight >= 0:
+                raise ValueError("--dense-weight is a number, 0 or more")
+            try:
+                from . import dense as dense_leg  # numpy and fastembed are needed only with --dense
+            except ImportError as exc:
+                raise ValueError("--dense needs numpy and fastembed: install the 'dense' extra "
+                                 "(pip install 'telarch-evals[dense]')") from exc
+            if dense_embedder is None:
+                dense_embedder = dense_leg.load_embedder(self.dense)
+            if dense_cache is None:
+                from .sources import home
+                dense_cache = home() / "embed-cache"
+            self._dense = dense_leg.DenseIndex(self.dense, Path(dense_cache), dense_embedder)
         if cache_mb is not None:
             if int(cache_mb) <= 0:
                 raise ValueError("--cache-mb must be a positive number of MiB")
@@ -509,7 +535,17 @@ class TelarchMemory:
             **({"pack": PACKS[self.pack]} if self.pack != "flat" else {}),
             **({"ranker": RANKERS[self.ranker]} if self.ranker != "bm25" else {}),
             **({"word_forms": True} if self.word_forms else {}),
+            **({"dense": self._dense_config()} if self.dense else {}),
         }
+
+    def _dense_config(self) -> dict[str, Any]:
+        from . import dense as dense_leg
+
+        return {"model": self.dense, "fastembed": dense_leg.fastembed_version(), "fusion": self.dense_fusion,
+                "fusion_rule": dense_leg.FUSIONS[self.dense_fusion],
+                # rrf has no weight
+                "weight": self.dense_weight if self.dense_fusion == "weighted" else None,
+                "pieces": dense_leg.PIECE_RULE}
 
     def require(self, history_ids: list[str]) -> None:
         """Called by a benchmark with every history it will recall, before the first recall: under
@@ -566,6 +602,8 @@ class TelarchMemory:
                     except Exception:  # noqa: BLE001 - counted in ingest_errors
                         errors += 1
                         by_uid.pop(item["key"], None)
+        # --dense embeds the stored units, like Kibisis before --resolve-dates changes what the reader sees.
+        embedded = self._dense.add(history_id, list(by_uid.values()), reset=True) if self._dense else {}
         if self.resolve_dates:  # after ingest: Kibisis stores and searches the turns as they were said
             units = [self._dated(u) for u in units]
             by_uid.update({u.uid: u for u in units if u.uid in by_uid})
@@ -582,7 +620,7 @@ class TelarchMemory:
                                 self._reader_tokens)
         self._whole[history_id] = decision.whole_tokens if decision.route is ContextRoute.WHOLE else None
         return {"units": len(by_uid), "ingest_errors": errors,
-                "ingest_ms": round((time.perf_counter() - start) * 1000, 1)}
+                "ingest_ms": round((time.perf_counter() - start) * 1000, 1), **embedded}
 
     def add(self, history_id: str, units: list[Unit]) -> dict[str, Any]:
         """Ingest more units into an open history. LongMemEval-V2 inserts its haystack one trajectory at a time,
@@ -608,6 +646,8 @@ class TelarchMemory:
                     except Exception:  # noqa: BLE001 - counted in ingest_errors
                         errors += 1
                         by_uid.pop(item["key"], None)
+        embedded = (self._dense.add(history_id, [by_uid[k] for k in dict.fromkeys(i["key"] for i in items)
+                                                 if k in by_uid]) if self._dense else {})
         if self.resolve_dates:
             units = [self._dated(u) for u in units]
             by_uid.update({u.uid: u for u in units if u.uid in by_uid})
@@ -615,7 +655,7 @@ class TelarchMemory:
         self._whole[history_id] = None  # passthrough applies only to histories opened whole
         self._rank_cache.pop(history_id, None)
         return {"units": len(items) - errors, "ingest_errors": errors,
-                "ingest_ms": round((time.perf_counter() - start) * 1000, 1)}
+                "ingest_ms": round((time.perf_counter() - start) * 1000, 1), **embedded}
 
     @staticmethod
     def _dated(unit: Unit) -> Unit:
@@ -793,9 +833,11 @@ class TelarchMemory:
         return expanded
 
     def _rank(self, history_id: str, scores: dict[str, float], by_uid: dict[str, Unit],
-              limit: int, terms: list[str] | None = None) -> list[tuple[str, float]]:
-        """(uid, relevance from 0 to 1), best first: BM25 (or strict/episode ranker), recency boost and MMR."""
-        if not scores:
+              limit: int, terms: list[str] | None = None,
+              question: str | None = None) -> list[tuple[str, float]]:
+        """(uid, relevance from 0 to 1), best first: BM25 (or strict/episode ranker), recency boost and MMR.
+        With --dense the word score is first fused with the embedding score of every unit of the open history."""
+        if not scores and self._dense is None:
             return []
         if self.ranker == "bm25":
             adjusted = scores
@@ -803,6 +845,19 @@ class TelarchMemory:
             adjusted = self._episode_scores(
                 history_id, scores, by_uid, terms or [], expand_history=(self.ranker == "episode")
             )
+        if self._dense is not None:
+            if question is None:
+                raise ValueError("--dense ranks with the question text: _rank(..., question=...)")
+            from .dense import fuse
+
+            t0 = time.perf_counter()
+            found = self._dense.scores(history_id, question)
+            dense = {uid: found.get(uid, 0.0) for uid in by_uid}  # every unit; one with no text scores 0
+            adjusted = fuse(adjusted, dense, {uid: by_uid[uid].order for uid in dense}, self.dense_fusion,
+                            self.dense_weight)
+            self._dense_s += time.perf_counter() - t0
+            if not adjusted:
+                return []
         if self.recency > 0:
             history = self._history[history_id]
             last = max(1, len(history) - 1)
@@ -1017,6 +1072,7 @@ class TelarchMemory:
         widened = hits = searches = 0
         search_s = rank_s = harpe_s = 0.0
         bridge_terms: list[str] = []
+        self._dense_s = 0.0
         while True:
             t0 = time.perf_counter()
             scores: dict[str, float] = {}
@@ -1028,7 +1084,7 @@ class TelarchMemory:
                 hits += more
                 searches += n
             t1 = time.perf_counter()
-            ranked = self._rank(history_id, scores, by_uid, limit, terms)
+            ranked = self._rank(history_id, scores, by_uid, limit, terms, question)
             t2 = time.perf_counter()
             report, n_items = self._pack(history_id, ranked, by_uid, question)
             t3 = time.perf_counter()
@@ -1040,7 +1096,9 @@ class TelarchMemory:
             # Candidate floor: while Harpe fills less than `fill_floor` of the budget, widen retrieval, first
             # the per-word limit, then the candidate cut, as long as a wider search can find more.
             grow_terms = self.planner == "fanout" and full and per_term < MAX_PER_TERM
+            # With --dense every unit of the history is a candidate, so the cut can bind whatever the search hit.
             grow_limit = ((len(scores) > limit or (self.ranker == "episode" and len(ranked) >= limit)
+                           or (self._dense is not None and len(ranked) >= limit)
                            or (self.planner == "any" and full)) and limit < MAX_CANDIDATES)
             if (self.fill_floor <= 0 or consumed >= self.fill_floor * pack_budget or widened >= MAX_WIDEN
                     or not (grow_terms or grow_limit)):
@@ -1098,6 +1156,8 @@ class TelarchMemory:
         }
         if self.max_items_from_rounds:
             stats["rounds_ms"] = round(rounds_s * 1000, 2)
+        if self._dense is not None:
+            stats["dense_ms"] = round(self._dense_s * 1000, 2)  # inside rank_ms: question embedding, scores, fusion
         if self.bridge:
             stats["bridge_terms"] = bridge_terms
         if self.passthrough_under:
@@ -1116,6 +1176,8 @@ class TelarchMemory:
         entry = self._open.pop(history_id, None)
         for cache in (self._history, self._whole, self._sizes, self._bags, self._messages, self._rank_cache):
             cache.pop(history_id, None)
+        if self._dense is not None:
+            self._dense.close(history_id)
         if entry:
             vault, path, _ = entry
             vault.close()
