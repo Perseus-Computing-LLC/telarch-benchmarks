@@ -233,6 +233,9 @@ def build_parser() -> argparse.ArgumentParser:
     beam.add_argument("--per-ability", type=int, help="first N questions of each ability (each has 2)")
     beam.add_argument("--abilities", help="comma-separated abilities (default: all ten)")
     beam.add_argument("--data-dir", type=Path, help="local directory of <conversation>/chat.json and probing_questions/")
+    beam.add_argument("--beam-unit", choices=list(bench_beam.BEAM_UNITS), default="turn",
+                      help="what one stored unit is: turn, a user message with the replies of its turn (default), "
+                           "or message, one unit per message")
 
     ho = sub.add_parser("holdout", help="the sealed dev/holdout partition: show it, list the ledger's holdout reads, "
                                         "or write the seal file")
@@ -633,7 +636,8 @@ def main(argv: list[str] | None = None) -> int:
                 raise SystemExit(f"unknown BEAM abilities: {', '.join(sorted(unknown))}")
             out = bench_beam.run(ctx, size=args.size, conversations=convs, per_ability=args.per_ability,
                                  abilities=abilities, data_dir=args.data_dir,
-                                 reader_max_tokens=args.reader_max_tokens or defaults["reader_max_tokens"])
+                                 reader_max_tokens=args.reader_max_tokens or defaults["reader_max_tokens"],
+                                 beam_unit=args.beam_unit)
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
     summary = json.loads((out / "summary.json").read_text("utf-8"))
