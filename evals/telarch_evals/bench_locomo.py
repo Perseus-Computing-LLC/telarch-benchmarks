@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from collections import defaultdict
 from collections.abc import Iterator
 from pathlib import Path
@@ -133,20 +134,29 @@ def run(ctx: Context, *, conversations: int | None = None, per_conversation: int
 
     def work(job_id: str, payload: Any) -> dict:
         sid, qa, prompt, memory, ev = payload
+        t0 = time.perf_counter()
         reply = ctx.reader.complete(prompt)
+        elapsed_s = round(time.perf_counter() - t0, 4)
         answer = reply.text.strip()
         gold = gold_answer(qa)
+        category = int(qa.get("category", 0))
+        if ctx.answers_only:
+            return {"id": job_id, "conversation": sid, "category": category,
+                    "category_name": CATEGORY_NAMES.get(category, str(category)), "question": qa["question"],
+                    "gold": gold, "answer": answer, "judged": False,
+                    "f1": round(token_f1(answer, gold), 4), "reader_model": reply.model,
+                    "reader_usage": reply.usage, "reader_elapsed_s": elapsed_s, "memory": memory, "evidence": ev,
+                    "prompt_sha256": prompt_sha256(prompt)}
         verdict = ctx.judge.complete(judge_prompt.render(str(qa["question"]), gold, answer),
                                      response_format={"type": "json_object"})
         label = judge_prompt.label(verdict.text)
         if label is None:
             raise LLMError("judge reply has no label")
-        category = int(qa.get("category", 0))
         return {"id": job_id, "conversation": sid, "category": category,
                 "category_name": CATEGORY_NAMES.get(category, str(category)), "question": qa["question"],
                 "gold": gold, "answer": answer, "j": 1 if label == "CORRECT" else 0, "judge_label": label,
                 "f1": round(token_f1(answer, gold), 4), "reader_model": reply.model, "judge_model": verdict.model,
-                "reader_usage": reply.usage, "memory": memory, "evidence": ev,
+                "reader_usage": reply.usage, "reader_elapsed_s": elapsed_s, "memory": memory, "evidence": ev,
                 "prompt_sha256": prompt_sha256(prompt)}  # the prompt the reader received, as a screen row digests it
 
     if ctx.retrieval_only:  # a $0 screen: memory and evidence recall only, no reader or judge calls
@@ -159,7 +169,83 @@ def run(ctx: Context, *, conversations: int | None = None, per_conversation: int
         return log.finish(screen_summary(log.rows(), stop, expected, "locomo", ("evidence_recall",)))
 
     stop = execute(log, jobs(), work, workers=ctx.workers, meter=ctx.meter, max_usd=ctx.max_usd)
-    return log.finish(summarize(log.rows(), ctx.meter, stop, expected))
+    rows = log.rows()
+    summary = summarize_answers(rows, ctx.meter, stop, expected) if ctx.answers_only else summarize(rows, ctx.meter, stop, expected)
+    return log.finish(summary)
+
+
+def summarize_answers(rows: list[dict], meter=None, stop: str | None = None, expected: int | None = None) -> dict:
+    ok = [r for r in rows if r.get("status") == "ok"]
+    f1_by: dict[str, list[float]] = defaultdict(list)
+    for r in ok:
+        f1_by[r["category_name"]].append(r["f1"])
+    summary = common_summary(rows, meter, stop, expected if expected is not None else len(rows))
+    summary.update({
+        "benchmark": "locomo",
+        "answers_only": True,
+        "f1_overall": mean([r["f1"] for r in ok]),
+        "by_category": {name: {"f1": mean(f1_by[name]), "n": len(f1_by[name])} for name in sorted(f1_by)},
+        "evidence_recall": mean([r["evidence"]["evidence_recall"] for r in ok if "evidence_recall" in r.get("evidence", {})]),
+    })
+    return summary
+
+
+def judge_run(ctx: Context, answers_dir: Path, *, judge_prompt: LoCoMoJudge | None = None) -> Path:
+    """Score a completed --answers-only LoCoMo run using the official J judge."""
+    answers_dir = Path(answers_dir)
+    src_manifest = json.loads((answers_dir / "manifest.json").read_text("utf-8"))
+    src_summary = json.loads((answers_dir / "summary.json").read_text("utf-8"))
+    if src_manifest.get("benchmark") != "locomo":
+        raise SystemExit(f"{answers_dir} is not a locomo run")
+    if not src_summary.get("complete"):
+        raise SystemExit(f"{answers_dir} is not complete; finish answer generation before judging")
+    src_rows_path = answers_dir / "judgments.jsonl"
+    src_rows = [json.loads(line) for line in src_rows_path.read_text("utf-8").splitlines() if line.strip()]
+    ok_src = [r for r in src_rows if r.get("status") == "ok"]
+    judge_prompt = judge_prompt or LoCoMoJudge()
+    answers_rec = record_local(src_rows_path)
+    config = {
+        **src_manifest["config"],
+        "answers_only": False,
+        "judged_from": src_manifest.get("run_id", answers_dir.name),
+        "answers_sha256": answers_rec["sha256"],
+        "judge": ctx.judge.describe(),
+    }
+    if ctx.no_cache:
+        config["no_cache"] = True
+    sources = [answers_rec, record("mem0/llm_judge.py")]
+    log = RunLog(ctx.runs_root, "locomo", config, sources, ctx.resume)
+    expected = len(ok_src)
+
+    def jobs() -> Iterator[tuple[str, Any]]:
+        for r in ok_src:
+            job_id = r["id"]
+            if job_id not in log.done:
+                yield job_id, r
+
+    def work(job_id: str, row: dict) -> dict:
+        verdict = ctx.judge.complete(judge_prompt.render(str(row["question"]), str(row["gold"]), str(row["answer"])),
+                                     response_format={"type": "json_object"})
+        label = judge_prompt.label(verdict.text)
+        if label is None:
+            raise LLMError("judge reply has no label")
+        out = {
+            "id": job_id, "conversation": row["conversation"], "category": row["category"],
+            "category_name": row["category_name"], "question": row["question"], "gold": row["gold"],
+            "answer": row["answer"], "j": 1 if label == "CORRECT" else 0, "judge_label": label,
+            "f1": row["f1"], "reader_model": row.get("reader_model"), "judge_model": verdict.model,
+            "reader_usage": row.get("reader_usage", {}), "memory": row.get("memory", {}),
+            "evidence": row.get("evidence", {}), "prompt_sha256": row.get("prompt_sha256"),
+        }
+        if "reader_elapsed_s" in row:
+            out["reader_elapsed_s"] = row["reader_elapsed_s"]
+        return out
+
+    stop = execute(log, jobs(), work, workers=ctx.workers, meter=ctx.meter, max_usd=ctx.max_usd)
+    summary = summarize(log.rows(), ctx.meter, stop, expected)
+    summary["judged_from"] = src_manifest.get("run_id", answers_dir.name)
+    summary["answers_sha256"] = answers_rec["sha256"]
+    return log.finish(summary)
 
 
 def summarize(rows: list[dict], meter=None, stop: str | None = None, expected: int | None = None) -> dict:
