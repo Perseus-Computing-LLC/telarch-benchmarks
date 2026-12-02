@@ -17,6 +17,7 @@ from .vault import (
     ORIGINS,
     AdmissionRefused,
     EntryIntegrityError,
+    VaultIntegrityError,
     Probe,
     ReviewedEntryError,
     SQLiteMemoryVault,
@@ -24,7 +25,7 @@ from .vault import (
 )
 from .mcp_server import KibisisMCPServer
 
-__version__ = "0.1.0a15"
+__version__ = "0.1.0a19"
 
 __all__ = [
     "AuditEvent",
@@ -53,6 +54,7 @@ __all__ = [
     "AdmissionRefused",
     "ORIGINS",
     "EntryIntegrityError",
+    "VaultIntegrityError",
     "TombstonedValueError",
     "KibisisMCPServer",
     "generate_keyfile",

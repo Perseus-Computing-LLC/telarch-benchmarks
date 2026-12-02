@@ -1,0 +1,31 @@
+{
+  "benchmark": "telarch-step3-argus-1m-scale",
+  "suite": "Telarch Suite (TCI)",
+  "host": "Linux x86_64, 13th Gen Intel Core i5-13500, 20 logical CPUs",
+  "timestamp_utc": "2026-12-02T15:06:45Z",
+  "total_events": 1000000,
+  "append_duration_ms": 1146.2923250000001,
+  "append_throughput_events_per_sec": 872377.8203784099,
+  "avg_append_latency_us": 1.146292325,
+  "verification_duration_ms": 471.703491,
+  "verification_throughput_events_per_sec": 2119975.8303251565,
+  "avg_verification_latency_us": 0.471703491,
+  "tamper_detection_latency_us": 225669.092,
+  "tamper_detected_at_sequence": 500000,
+  "chain_valid": true,
+  "root_hash": "887d6cfd463752432af51d661d7671512403dcc2047ab125e4a2924ebc89bbb4",
+  "head_hash": "9e3831ef89b53eae81b9d2a0ca6972d99c0901fea27357529a7ee22f86ab344e",
+  "append_storage": "in-memory (InMemoryLedger), no disk",
+  "payload_bytes": 43,
+  "file_ledger": {
+    "events": 100000,
+    "path": "/opt/data/cache/scratch/rel_20261201/bench-tmp/telarch-benchmarks/argus_1m_scale_161092.jsonl",
+    "filesystem": "btrfs",
+    "append_duration_ms": 79668.405982,
+    "argus_file_append_eps": 1255.202721422513,
+    "avg_append_latency_us": 796.68405982,
+    "fsync_per_event": true,
+    "verification_duration_ms": 130.993347,
+    "chain_valid": true
+  }
+}

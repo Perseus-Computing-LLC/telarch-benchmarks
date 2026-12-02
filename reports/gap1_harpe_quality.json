@@ -2,7 +2,13 @@
   "benchmark": "telarch-gap1-harpe-quality",
   "suite": "Telarch Suite (TCI)",
   "host": "Linux x86_64, 13th Gen Intel Core i5-13500, 20 logical CPUs",
-  "timestamp_utc": "2026-11-05T19:19:35Z",
+  "measured_package": {
+    "package": "harpe",
+    "version": "0.1.0a15",
+    "vendored_version": "0.1.0-alpha.15",
+    "path": "harpe/src/harpe"
+  },
+  "timestamp_utc": "2026-12-02T15:06:47Z",
   "evaluation_tasks_per_seed": 50,
   "seeds": [
     42,

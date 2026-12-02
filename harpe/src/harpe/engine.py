@@ -5,9 +5,13 @@ from __future__ import annotations
 import hashlib
 import math
 import re
+from collections import Counter
+from enum import Enum
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple, Union
 from . import _native
-from .models import CognitiveDimension, ContextItem, PrunePolicy, SynthesisReport, TokenBudget
+from .models import (
+    CognitiveDimension, ContextItem, PrunePolicy, SynthesisReport, TokenBudget, _detached_copy, _utf8,
+)
 from .protocols import ContextSynthesizer, PruningHook, TokenCounter
 from .routing import (
     QueryIntent,
@@ -38,9 +42,13 @@ class HeuristicTokenCounter:
     def count_tokens(self, text: str) -> int:
         if not text:
             return 0
-        pieces = len(self._PIECE_RE.findall(text))
-        pieces += sum(len(run) // 3 for run in self._HEX_RUN_RE.findall(text))
-        return max(pieces, (len(text) + 3) // 4)
+        # A hex run is made of ASCII letters and digits, so it lies inside one piece, and a piece under 8
+        # characters cannot hold one: looking for runs in the long pieces alone finds exactly the runs a second
+        # pass over the whole text would, without reading the text twice.
+        pieces = self._PIECE_RE.findall(text)
+        hex_runs = self._HEX_RUN_RE.findall
+        extras = sum(len(run) // 3 for piece in pieces if len(piece) >= 8 for run in hex_runs(piece))
+        return max(len(pieces) + extras, (len(text) + 3) // 4)
 
 
 class BudgetOverflowError(ValueError):
@@ -64,15 +72,48 @@ class ControlOverflowError(BudgetOverflowError):
     pass
 
 
+def _digest_value(value: Any) -> Any:
+    """An enum enters a digest as its value, so an item built in code and the same item loaded from JSON agree."""
+    return value.value if isinstance(value, Enum) else value
+
+
+def _digest_field(value: Any) -> str:
+    """One field of a digest record: backslash, colon and newline written as ``\\\\``, ``\\:`` and ``\\n``, so no
+    field can forge a separator or a record end. A field without those characters is unchanged."""
+    return str(_digest_value(value)).replace("\\", "\\\\").replace(":", "\\:").replace("\n", "\\n")
+
+
+def _digest_dimension(dimension: Any) -> str:
+    # An absent dimension is written None, as it always was; a dimension that is the string "None" is written \None,
+    # which no escaped field can produce.
+    if dimension is None:
+        return "None"
+    text = _digest_field(dimension)
+    return "\\None" if text == "None" else text
+
+
 def pinned_policy_digest(pinned_items: Sequence[ContextItem]) -> str:
     """The canonical digest of a pinned set (H-R1), as ``SynthesisReport.pinned_policy_digest`` reports it:
-    sha256 over each pinned item's role, dimension, id and content in a fixed order, so the order the items come
-    in does not matter; ``"empty_policy"`` when nothing is pinned."""
+    sha256 over one record per pinned item, ``role:dimension:id:content`` and a newline, in a fixed order, so the
+    order the items come in does not matter; ``"empty_policy"`` when nothing is pinned.
+
+    The encoding is injective: in each field a backslash, a colon and a newline are escaped (``\\\\``, ``\\:``,
+    ``\\n``), an enum dimension as its value (``CognitiveDimension.INVARIANT`` and ``"invariant"`` agree, so the
+    digest can be recomputed from serialized items), an absent dimension as ``None`` and a dimension that is the
+    string ``"None"`` as ``\\None``. A pinned set whose fields hold no backslash, colon or newline and whose
+    dimensions are absent or plain strings other than ``"None"`` has the digest it had before these rules."""
     if not pinned_items:
         return "empty_policy"
+    entries = []
+    for it in pinned_items:
+        role, dimension = _digest_value(it.role), _digest_value(it.dimension)
+        fields = (_digest_field(role), _digest_dimension(dimension), _digest_field(it.id), _digest_field(it.content))
+        record = ":".join(fields) + "\n"
+        key = (str(role), "" if dimension is None else str(dimension), str(it.id), str(it.content))
+        entries.append((key, record))  # ties on the key are broken by the record itself
     policy_hasher = hashlib.sha256()
-    for it in sorted(pinned_items, key=lambda x: (x.role, str(x.dimension or ""), str(x.id), str(x.content))):
-        policy_hasher.update(f"{it.role}:{it.dimension}:{it.id}:{it.content}\n".encode("utf-8"))
+    for _, record in sorted(entries):
+        policy_hasher.update(_utf8(record))  # any str hashes: a lone surrogate does not raise
     return policy_hasher.hexdigest()
 
 
@@ -86,8 +127,6 @@ class ContextBudgetEngine(ContextSynthesizer):
     ) -> None:
         self.token_counter = token_counter or HeuristicTokenCounter()
         self.hooks: List[PruningHook] = list(hooks or [])
-        # Which knapsack kernel the last synthesize() ran ("native" | "python" | "greedy"); see _solve_knapsack_dp.
-        self._knapsack_trace: Dict[str, Any] = {}
 
     def route(self, items: Iterable[Union[ContextItem, str]], threshold_tokens: Optional[int]) -> RouteDecision:
         """:func:`harpe.routing.route_by_fit` with this engine's token counter: whether to hand a whole
@@ -96,6 +135,19 @@ class ContextBudgetEngine(ContextSynthesizer):
 
     def register_hook(self, hook: PruningHook) -> None:
         self.hooks.append(hook)
+
+    @staticmethod
+    def _parse_finite_float(value: Any, name: str) -> float:
+        """Parse a numeric scoring parameter as a finite float, rejecting bool, NaN, and ±inf."""
+        if isinstance(value, bool):
+            raise ValueError(f"{name} must be a finite number, not bool")
+        try:
+            fval = float(value)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"{name} must be a finite number, got {value!r}") from exc
+        if not math.isfinite(fval):
+            raise ValueError(f"{name} must be finite, got {value!r}")
+        return fval
 
     @staticmethod
     def _compute_item_utility(
@@ -109,26 +161,27 @@ class ContextBudgetEngine(ContextSynthesizer):
         ``now`` is the reference time the recency decay is measured from. It is never the wall clock: the engine
         passes ``max(created_at)`` over the inputs so the same items always score the same, and with no ``now``
         the item is treated as current (decay 1.0)."""
-        curr_time = now if now is not None else item.created_at
-        delta_sec = max(0.0, curr_time - item.created_at)
+        created_at = ContextBudgetEngine._parse_finite_float(item.created_at, "created_at")
+        curr_time = ContextBudgetEngine._parse_finite_float(now, "now") if now is not None else created_at
+        delta_sec = max(0.0, curr_time - created_at)
         recency_decay = math.exp(-0.0001 * delta_sec)
 
         # Relevance / RRF component
-        rrf = item.metadata.get("rrf_score")
-        if rrf is None:
-            rel = item.metadata.get("relevance")
-            if rel is not None:
-                try:
-                    rrf = float(rel)
-                except (ValueError, TypeError):
-                    rrf = max(0.0, (100.0 - float(item.priority)) / 100.0)
+        rrf_raw = item.metadata.get("rrf_score")
+        if rrf_raw is None:
+            rel_raw = item.metadata.get("relevance")
+            if rel_raw is not None:
+                rrf = ContextBudgetEngine._parse_finite_float(rel_raw, "metadata['relevance']")
             else:
                 rrf = max(0.0, (100.0 - float(item.priority)) / 100.0)
         else:
-            rrf = float(rrf)
+            rrf = ContextBudgetEngine._parse_finite_float(rrf_raw, "metadata['rrf_score']")
 
         # Attention density component
-        attn_density = float(item.metadata.get("attention_density", 0.5))
+        attn_raw = item.metadata.get("attention_density", 0.5)
+        attn_density = 0.5 if attn_raw is None else ContextBudgetEngine._parse_finite_float(
+            attn_raw, "metadata['attention_density']"
+        )
 
         utility = 100.0 * (0.50 * rrf + 0.30 * attn_density + 0.20 * recency_decay)
         if is_temporal and has_temporal_anchor(item.content, item.metadata):
@@ -141,7 +194,16 @@ class ContextBudgetEngine(ContextSynthesizer):
         elif dim == CognitiveDimension.IDENTITY or dim == "identity":
             utility *= 1.10
 
-        return max(0.01, utility)
+        utility = max(0.01, utility)
+
+        # Soft suppression discount attached by SuppressionController.filter_and_damp (clamped to (0.0, 1.0])
+        raw_discount = item.metadata.get("suppression_discount")
+        if raw_discount is not None:
+            discount = ContextBudgetEngine._parse_finite_float(raw_discount, "metadata['suppression_discount']")
+            discount = min(1.0, max(1e-6, discount))
+            utility *= discount
+
+        return utility
 
     @staticmethod
     def _exact_knapsack(weights: List[int], utilities: List[float], capacity: int, min_block: int = 16) -> set:
@@ -265,14 +327,24 @@ class ContextBudgetEngine(ContextSynthesizer):
         else:
             solver = "greedy"
             # Dantzig density order, then fill whatever slack is left in plain utility order: density alone
-            # can skip a small high-utility item that would still have fit.
-            order = sorted(range(n), key=lambda i: (-utilities[i] / weights[i], i))
+            # can skip a small high-utility item that would still have fit. Ties go to the earlier item.
+            # Both orders are stable sorts of the indexes on one list of floats built once: the order the keys
+            # ``(-utilities[i] / weights[i], i)`` and ``(-utilities[i], i)`` give, without building and comparing
+            # n tuples. A NaN utility compares as neither smaller nor larger, so with one the two forms could
+            # part ways: then (the sum is not finite) the tuple keys are used as before.
+            density = [-utilities[i] / weights[i] for i in range(n)]
+            if math.isfinite(sum(density)):
+                by_density = sorted(range(n), key=density.__getitem__)
+                by_utility = sorted(range(n), key=[-utilities[i] for i in range(n)].__getitem__)
+            else:
+                by_density = sorted(range(n), key=lambda i: (density[i], i))
+                by_utility = sorted(range(n), key=lambda i: (-utilities[i], i))
             take, used = set(), 0
-            for i in order:
+            for i in by_density:
                 if used + weights[i] <= capacity:
                     take.add(i)
                     used += weights[i]
-            for i in sorted(range(n), key=lambda i: (-utilities[i], i)):
+            for i in by_utility:
                 if i not in take and used + weights[i] <= capacity:
                     take.add(i)
                     used += weights[i]
@@ -292,6 +364,12 @@ class ContextBudgetEngine(ContextSynthesizer):
             counts[d_key] = counts.get(d_key, 0) + 1
             toks[d_key] = toks.get(d_key, 0) + it.token_count
         return counts, toks
+
+    @staticmethod
+    def _withheld_from_remote(item: ContextItem) -> bool:
+        """A remote destination is sent only items marked ``"normal"``: ``"confidential"``, and any other value
+        assigned without validation (by a hook or in place), is withheld. Fails closed."""
+        return item.sensitivity != "normal"
 
     @staticmethod
     def _is_never_pruned(item: ContextItem) -> bool:
@@ -317,23 +395,64 @@ class ContextBudgetEngine(ContextSynthesizer):
         # Ids come straight from the caller and are only unique by convention. Selection is tracked by object
         # identity, so duplicates cannot smuggle a pruned item back in, but a report keyed by id would still be
         # ambiguous for the caller. Refuse them rather than guess.
-        ids = [it.id for it in items_list]
-        if len(set(ids)) != len(ids):
-            dupes = sorted({i for i in ids if ids.count(i) > 1})
-            raise ValueError(f"duplicate ContextItem ids: {dupes}")
+        self._refuse_duplicate_ids(items_list, "")
         return items_list
 
-    def _count_uncounted(self, items_list: List[ContextItem]) -> List[ContextItem]:
-        """Only items without a count are counted and copied. Hooks may change items in place, so with hooks
-        every item is copied."""
-        resolved: List[ContextItem] = []
+    @staticmethod
+    def _refuse_duplicate_ids(items_list: Sequence[ContextItem], where: str) -> None:
+        counts = Counter(it.id for it in items_list)
+        if len(counts) != len(items_list):
+            dupes = sorted(i for i, c in counts.items() if c > 1)
+            raise ValueError(f"duplicate ContextItem ids{where}: {dupes}")
+
+    def _count_uncounted(self, items_list: Sequence[ContextItem]) -> List[ContextItem]:
+        """The items as the ``pre_prune`` hooks, or without hooks the selection, will see them. Only items without
+        a count are counted and copied. Hooks may change items in place, so with hooks every item is copied, and
+        the copy owns its ``metadata``: ``model_copy`` alone is shallow, the copy's ``metadata`` would be the
+        caller's own dict, and a hook's write into it (a per-query score, say) would reach the caller's item and
+        every later call over it. The copy is :func:`harpe.models._detached_copy`, not
+        ``model_copy(deep=True)``: it rebuilds the dicts, lists, tuples and sets inside ``metadata`` and shares
+        every other object there, so a lock, a client or an open handle in ``metadata`` is accepted with hooks as
+        it is without them."""
+        count_tokens = self.token_counter.count_tokens
+        if self.hooks:
+            return [
+                _detached_copy(it, {"token_count": count_tokens(it.content)} if it.token_count <= 0 else None)
+                for it in items_list
+            ]
+        return [
+            it.model_copy(update={"token_count": count_tokens(it.content)}) if it.token_count <= 0 else it
+            for it in items_list
+        ]
+
+    def _settle_after_hooks(
+        self, items_list: Sequence[ContextItem], handed: Dict[int, Tuple[ContextItem, str, str, int]]
+    ) -> List[ContextItem]:
+        """The engine's own copies of the items the ``pre_prune`` hooks left, each costed as it now reads.
+
+        ``handed`` maps ``id(item)`` to ``(item, id, content, token_count)`` for every item the hooks were handed,
+        as it was then. An item is counted again when it has no count (``token_count <= 0``), and when its content
+        is no longer the content its count was taken for while the count is still that count: a hook that rewrote
+        the text (resolved a reference, summarized, redacted) and left ``token_count`` alone. The item is compared
+        with itself as handed, or, for an object the hook put in its place, with the handed item of the same id.
+        A hook that sets another count along with its rewrite keeps it, and so does an item added under a new id,
+        like a count the caller gives. Without this the selection and ``consumed_tokens`` would be made of counts
+        of text the items no longer hold."""
+        count_tokens = self.token_counter.count_tokens
+        by_item_id: Optional[Dict[str, Tuple[ContextItem, str, str, int]]] = None
+        settled: List[ContextItem] = []
         for it in items_list:
-            if it.token_count <= 0:
-                it = it.model_copy(update={"token_count": self.token_counter.count_tokens(it.content)})
-            elif self.hooks:
-                it = it.model_copy()
-            resolved.append(it)
-        return resolved
+            was = handed.get(id(it))
+            if was is None:
+                if by_item_id is None:
+                    by_item_id = {entry[1]: entry for entry in handed.values()}
+                was = by_item_id.get(it.id)
+            tokens = it.token_count
+            if tokens <= 0 or (was is not None and tokens == was[3] and it.content != was[2]):
+                settled.append(_detached_copy(it, {"token_count": count_tokens(it.content)}))
+            else:
+                settled.append(_detached_copy(it))
+        return settled
 
     @staticmethod
     def _take_in_order(ordered: Sequence[ContextItem], capacity: int) -> Tuple[List[ContextItem], List[ContextItem]]:
@@ -357,6 +476,7 @@ class ContextBudgetEngine(ContextSynthesizer):
         is_temporal: bool = False,
         temporal_boost: float = 1.15,
         reference_time: Optional[float] = None,
+        trace: Optional[Dict[str, Any]] = None,
     ) -> Tuple[List[ContextItem], List[ContextItem]]:
         """Choose which prunable items fit in ``capacity`` under ``policy``. Returns ``(included, pruned)``;
         every input appears in exactly one of the two, and ``sum(token_count for included) <= capacity``.
@@ -379,10 +499,8 @@ class ContextBudgetEngine(ContextSynthesizer):
 
         if policy == PrunePolicy.LEAST_RELEVANT:
             def relevance_key(item: ContextItem) -> tuple[float, int]:
-                try:
-                    rel_float = float(item.metadata.get("relevance", 0.0))
-                except (ValueError, TypeError):
-                    rel_float = 0.0
+                raw_rel = item.metadata.get("relevance", 0.0)
+                rel_float = 0.0 if raw_rel is None else self._parse_finite_float(raw_rel, "metadata['relevance']")
                 if is_temporal and has_temporal_anchor(item.content, item.metadata):
                     rel_float *= temporal_boost
                 return (-rel_float, item.priority)
@@ -405,9 +523,10 @@ class ContextBudgetEngine(ContextSynthesizer):
             tail_tokens = 0
             tail_idx = len(chrono) - 1
             while tail_idx >= head_idx and tail_tokens + chrono[tail_idx].token_count <= capacity - prefix_tokens:
-                tail.insert(0, chrono[tail_idx])
+                tail.append(chrono[tail_idx])
                 tail_tokens += chrono[tail_idx].token_count
                 tail_idx -= 1
+            tail.reverse()
             included = prefix + tail
             kept = {id(x) for x in included}
             return included, [x for x in chrono if id(x) not in kept]
@@ -417,7 +536,7 @@ class ContextBudgetEngine(ContextSynthesizer):
                 self._compute_item_utility(it, is_temporal=is_temporal, temporal_boost=temporal_boost, now=reference_time)
                 for it in items
             ]
-            return self._solve_knapsack_dp(items, utilities, capacity, trace=self._knapsack_trace)
+            return self._solve_knapsack_dp(items, utilities, capacity, trace=trace)
 
         if policy == PrunePolicy.DUO_ATTENTION:
             # DuoAttention: attention sinks (oldest four) and the local window (newest four) are taken first in
@@ -439,7 +558,7 @@ class ContextBudgetEngine(ContextSynthesizer):
                 self._compute_item_utility(it, is_temporal=is_temporal, temporal_boost=temporal_boost, now=reference_time)
                 for it in middle
             ]
-            chosen_middle, _ = self._solve_knapsack_dp(middle, utilities, capacity, trace=self._knapsack_trace)
+            chosen_middle, _ = self._solve_knapsack_dp(middle, utilities, capacity, trace=trace)
             included = guaranteed + chosen_middle
             kept = {id(it) for it in included}
             return included, [it for it in items if id(it) not in kept]
@@ -487,7 +606,14 @@ class ContextBudgetEngine(ContextSynthesizer):
         now: Optional[float] = None,
     ) -> SynthesisReport:
         """``destination``: "remote" (default) withholds every item marked confidential, pinned or not, before any
-        budgeting, so it cannot take a budget slot or appear in the output. "local" keeps everything.
+        budgeting, so it cannot take a budget slot or appear in the output. "local" keeps everything. The check is
+        made again after the ``pre_prune`` hooks, on the items they leave: an item a hook marks confidential is
+        withheld as well (listed after the items marked up front), and an item a hook left without a token count,
+        or whose content it rewrote without setting a new count, is counted again, so selection only sees what
+        was checked. Ids must be unique there too: an item a hook adds under an id already present (one a replayed
+        report carries, say) raises ``ValueError``, as a duplicate in ``items`` does. Hooks work on copies that
+        own their fields and the dicts, lists, tuples and sets inside ``metadata``, so what they write never
+        reaches ``items``; any other object held in ``metadata`` (a client, a lock) is shared, not cloned.
         ``prune_policy``: alias for ``policy`` for ergonomics across benchmarks. An unknown policy raises
         ``ValueError``.
         ``query``: optional prompt/question string for automatic intent detection.
@@ -510,6 +636,9 @@ class ContextBudgetEngine(ContextSynthesizer):
             raise ValueError("destination must be 'remote' or 'local'")
         if policy not in PrunePolicy.__members__.values():
             raise ValueError(f"unknown prune policy: {policy!r}")
+        if now is not None:
+            now = self._parse_finite_float(now, "now")
+        temporal_boost = self._parse_finite_float(temporal_boost, "temporal_boost")
 
         evaluated_intent, effective_budget, dynamic_budget_expanded = self._resolve_intent_and_budget(
             budget, query, intent, dynamic_budget, aggregation_factor, max_dynamic_factor
@@ -519,11 +648,26 @@ class ContextBudgetEngine(ContextSynthesizer):
         items_list = self._normalise_items(items, persona_item, evaluated_intent)
         withheld: List[ContextItem] = []
         if destination == "remote":
-            withheld = [it for it in items_list if it.sensitivity == "confidential"]
-            items_list = [it for it in items_list if it.sensitivity != "confidential"]
+            withheld = [it for it in items_list if self._withheld_from_remote(it)]
+            items_list = [it for it in items_list if not self._withheld_from_remote(it)]
         resolved_items = self._count_uncounted(items_list)
-        for hook in self.hooks:
-            hook.pre_prune(resolved_items)
+        if self.hooks:
+            # A post_prune hook is handed the report, withheld items included, so those are copies as well.
+            withheld = [_detached_copy(it) for it in withheld]
+            handed = {id(it): (it, it.id, it.content, it.token_count) for it in resolved_items}
+            for hook in self.hooks:
+                hook.pre_prune(resolved_items)
+            # Hooks work on copies and may reclassify, rewrite or add to them. The engine takes its own copies of
+            # what they left, and on those decides again what each item costs, what is withheld and that each id
+            # is unique, so the items selected are the items checked.
+            resolved_items = self._settle_after_hooks(resolved_items, handed)
+            if destination == "remote":
+                withheld.extend(it for it in resolved_items if self._withheld_from_remote(it))
+                resolved_items = [it for it in resolved_items if not self._withheld_from_remote(it)]
+            self._refuse_duplicate_ids(withheld + resolved_items, " after the pre_prune hooks")
+
+        for it in resolved_items:
+            self._parse_finite_float(it.created_at, f"item[{it.id!r}].created_at")
 
         # Recency is measured from the newest item, not from the wall clock, so a replay scores identically.
         reference_time = now
@@ -538,7 +682,7 @@ class ContextBudgetEngine(ContextSynthesizer):
         policy_digest = pinned_policy_digest(pinned_items)
 
         control_overflow = pinned_tokens > available_capacity
-        self._knapsack_trace = {}
+        knapsack_trace: Dict[str, Any] = {}
         if pinned_tokens >= available_capacity:
             # Nothing else fits. Pinned items are kept even over the ceiling, so say so in the report rather
             # than hiding it behind budget_remaining=0; strict callers get an exception instead.
@@ -553,6 +697,7 @@ class ContextBudgetEngine(ContextSynthesizer):
                 is_temporal=evaluated_intent == QueryIntent.TEMPORAL,
                 temporal_boost=temporal_boost,
                 reference_time=reference_time,
+                trace=knapsack_trace,
             )
             # Rebuild input order from the objects each policy chose, never from ids: id membership would
             # re-admit every item sharing an id with a selected one and break the hard ceiling.
@@ -576,7 +721,7 @@ class ContextBudgetEngine(ContextSynthesizer):
             overflow_tokens=overflow,
             control_overflow=control_overflow,
             pinned_policy_digest=policy_digest,
-            knapsack_solver=self._knapsack_trace.get("solver"),
+            knapsack_solver=knapsack_trace.get("solver"),
             effective_budget=available_capacity,
             reference_time=reference_time,
             dimension_counts=dim_counts,

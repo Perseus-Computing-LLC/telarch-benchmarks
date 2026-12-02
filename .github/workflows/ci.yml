@@ -37,10 +37,12 @@ jobs:
           python -m pip install --upgrade pip
           pip install pydantic cryptography sqlcipher3-binary pytest hatchling
           pip install \
-            "harpe @ git+https://github.com/Perseus-Computing-LLC/harpe@v0.1.0-alpha.12" \
-            "kibisis-native @ https://github.com/Perseus-Computing-LLC/kibisis/releases/download/v0.1.0-alpha.15/kibisis_native-0.1.0a15-cp311-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl#sha256=c29ef05604149c0592e7c3ae701ce0db8d7f1e1947a11eaa51e72cf42cd7d147" \
-            "kibisis @ https://github.com/Perseus-Computing-LLC/kibisis/releases/download/v0.1.0-alpha.15/kibisis-0.1.0a15-py3-none-any.whl#sha256=917ad92fee76f2bdfc32e7b8a2956c0f8d28c66791cb7aaf623af027f56e8d04" \
-            "argus-ledger @ git+https://github.com/Perseus-Computing-LLC/argus@v0.1.0-alpha.8"
+            "harpe @ https://github.com/Perseus-Computing-LLC/harpe/releases/download/v0.1.0-alpha.15/harpe-0.1.0a15-py3-none-any.whl#sha256=77f4a32672866f4e69b2112bd428413b7caddee019c34eafb8ca0cbb7610169f" \
+            "harpe-native @ https://github.com/Perseus-Computing-LLC/harpe/releases/download/v0.1.0-alpha.15/harpe_native-0.1.0a15-cp311-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl#sha256=2cd3694dfb1ca6a3d12a296557a1ed6bb9599f0815bcbd085ac871e52e6c5221" \
+            "kibisis-native @ https://github.com/Perseus-Computing-LLC/kibisis/releases/download/v0.1.0-alpha.19/kibisis_native-0.1.0a19-cp311-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl#sha256=9bb087ec44640b535557fe097632fb464371af2d51ea7d8fa029f96761865502" \
+            "kibisis @ https://github.com/Perseus-Computing-LLC/kibisis/releases/download/v0.1.0-alpha.19/kibisis-0.1.0a19-py3-none-any.whl#sha256=0d9d03955f8c838b21616d566a1537eea2e3f7a803a4d0e519229b0d1baeacdb" \
+            "argus-ledger @ https://github.com/Perseus-Computing-LLC/argus/releases/download/v0.1.0-alpha.11/argus_ledger-0.1.0a11-py3-none-any.whl#sha256=a1a1454aa80e25fd08cf1405c3bb1f1d9840f4322ca31289dc1e626f4d7c1f35" \
+            "argus-ledger-native @ https://github.com/Perseus-Computing-LLC/argus/releases/download/v0.1.0-alpha.11/argus_ledger_native-0.1.0a11-cp311-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl#sha256=c659e0eda56889755dcea3bc1a665b40eb925db48e8a1210f0d70975df9328be"
 
       - name: Check formatting
         # This repository's code only; the vendored crates are formatted as upstream released them.

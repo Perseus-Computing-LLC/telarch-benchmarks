@@ -2,7 +2,14 @@
   "benchmark": "telarch-gap3-kibisis-multiproc-crashes",
   "suite": "Telarch Suite (TCI)",
   "host": "Linux x86_64, 13th Gen Intel Core i5-13500, 20 logical CPUs",
-  "timestamp_utc": "2026-11-05T19:19:42Z",
+  "measured_package": {
+    "package": "kibisis",
+    "version": "0.1.0a19",
+    "vendored_version": "0.1.0-alpha.19",
+    "path": "kibisis/src/kibisis"
+  },
+  "kibisis_native_version": "0.1.0a19",
+  "timestamp_utc": "2026-12-02T15:06:54Z",
   "multi_process_contention_scenarios": [
     {
       "worker_processes": 2,
@@ -10,21 +17,27 @@
       "successful_leases": 33,
       "conflicts_blocked": 67,
       "split_brain_violations": 0,
+      "split_brain_method": "each worker records the wall-clock time after acquire() returned and the time just before it called release(); a lease is held from the first to the earlier of the second and its expires_at; a violation is counted for every lease whose hold starts before the hold of an earlier-acquired lease has ended (all workers run on one host and read one clock)",
+      "holds_checked": 33,
+      "acquire_errors_counted_as_conflicts": 0,
       "fencing_token_rollbacks": 0,
       "highest_fencing_token": 33,
-      "duration_seconds": 0.135,
-      "throughput_ops_per_sec": 742.9
+      "duration_seconds": 0.182,
+      "throughput_ops_per_sec": 550.3
     },
     {
       "worker_processes": 4,
       "total_operations": 200,
-      "successful_leases": 30,
-      "conflicts_blocked": 170,
+      "successful_leases": 29,
+      "conflicts_blocked": 171,
       "split_brain_violations": 0,
+      "split_brain_method": "each worker records the wall-clock time after acquire() returned and the time just before it called release(); a lease is held from the first to the earlier of the second and its expires_at; a violation is counted for every lease whose hold starts before the hold of an earlier-acquired lease has ended (all workers run on one host and read one clock)",
+      "holds_checked": 29,
+      "acquire_errors_counted_as_conflicts": 0,
       "fencing_token_rollbacks": 0,
-      "highest_fencing_token": 30,
-      "duration_seconds": 0.122,
-      "throughput_ops_per_sec": 1638.2
+      "highest_fencing_token": 29,
+      "duration_seconds": 0.166,
+      "throughput_ops_per_sec": 1204.0
     },
     {
       "worker_processes": 8,
@@ -32,32 +45,41 @@
       "successful_leases": 27,
       "conflicts_blocked": 373,
       "split_brain_violations": 0,
+      "split_brain_method": "each worker records the wall-clock time after acquire() returned and the time just before it called release(); a lease is held from the first to the earlier of the second and its expires_at; a violation is counted for every lease whose hold starts before the hold of an earlier-acquired lease has ended (all workers run on one host and read one clock)",
+      "holds_checked": 27,
+      "acquire_errors_counted_as_conflicts": 0,
       "fencing_token_rollbacks": 0,
       "highest_fencing_token": 27,
-      "duration_seconds": 0.116,
-      "throughput_ops_per_sec": 3438.9
+      "duration_seconds": 0.156,
+      "throughput_ops_per_sec": 2566.7
     },
     {
       "worker_processes": 16,
       "total_operations": 400,
-      "successful_leases": 14,
-      "conflicts_blocked": 386,
+      "successful_leases": 15,
+      "conflicts_blocked": 385,
       "split_brain_violations": 0,
+      "split_brain_method": "each worker records the wall-clock time after acquire() returned and the time just before it called release(); a lease is held from the first to the earlier of the second and its expires_at; a violation is counted for every lease whose hold starts before the hold of an earlier-acquired lease has ended (all workers run on one host and read one clock)",
+      "holds_checked": 15,
+      "acquire_errors_counted_as_conflicts": 0,
       "fencing_token_rollbacks": 0,
-      "highest_fencing_token": 14,
-      "duration_seconds": 0.065,
-      "throughput_ops_per_sec": 6133.0
+      "highest_fencing_token": 15,
+      "duration_seconds": 0.099,
+      "throughput_ops_per_sec": 4025.9
     },
     {
       "worker_processes": 32,
       "total_operations": 800,
-      "successful_leases": 15,
-      "conflicts_blocked": 785,
+      "successful_leases": 14,
+      "conflicts_blocked": 786,
       "split_brain_violations": 0,
+      "split_brain_method": "each worker records the wall-clock time after acquire() returned and the time just before it called release(); a lease is held from the first to the earlier of the second and its expires_at; a violation is counted for every lease whose hold starts before the hold of an earlier-acquired lease has ended (all workers run on one host and read one clock)",
+      "holds_checked": 14,
+      "acquire_errors_counted_as_conflicts": 0,
       "fencing_token_rollbacks": 0,
-      "highest_fencing_token": 15,
-      "duration_seconds": 0.08,
-      "throughput_ops_per_sec": 9943.0
+      "highest_fencing_token": 14,
+      "duration_seconds": 0.099,
+      "throughput_ops_per_sec": 8085.6
     }
   ],
   "sigstop_fencing_verification": {

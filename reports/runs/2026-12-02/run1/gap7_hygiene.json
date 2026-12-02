@@ -1,0 +1,64 @@
+{
+  "benchmark": "telarch-gap7-hygiene",
+  "suite": "Telarch Suite (TCI)",
+  "hardware": "Linux x86_64, 13th Gen Intel Core i5-13500, 20 logical CPUs",
+  "toolchain": "rustc 1.97.1",
+  "compiler_flags": "--release (opt-level=3, codegen-units=16)",
+  "commit": "ab21f8b",
+  "timestamp_utc": "2026-12-02T15:01:03Z",
+  "release_binary_sizes": {
+    "telarch-benchmarks": {
+      "bytes": 1099400,
+      "megabytes": 1.05
+    },
+    "knapsack_cost_curve": {
+      "bytes": 636336,
+      "megabytes": 0.61
+    },
+    "adversarial_contention": {
+      "bytes": 648400,
+      "megabytes": 0.62
+    },
+    "argus_1m_scale": {
+      "bytes": 1059088,
+      "megabytes": 1.01
+    },
+    "argus_anchored_checkpoints": {
+      "bytes": 846712,
+      "megabytes": 0.81
+    },
+    "restricted_payload_test": {
+      "bytes": 986376,
+      "megabytes": 0.94
+    },
+    "swarm_partition": {
+      "bytes": 939320,
+      "megabytes": 0.9
+    }
+  },
+  "peak_rss_profiles": {
+    "microbenchmarks_phase1": {
+      "exit_code": 0,
+      "elapsed_sec": 0.418,
+      "peak_rss_kb": 33348,
+      "peak_rss_mb": 32.57
+    },
+    "knapsack_cost_curve_100k": {
+      "exit_code": 0,
+      "elapsed_sec": 5.88,
+      "peak_rss_kb": 2568,
+      "peak_rss_mb": 2.51
+    }
+  },
+  "raw_csv_exports": {
+    "harpe_microbenchmarks": "reports/raw_csvs/harpe_microbenchmarks.csv",
+    "argus_1m_scale": "reports/raw_csvs/argus_1m_scale.csv",
+    "kibisis_contention": "reports/raw_csvs/kibisis_contention.csv"
+  },
+  "hygiene_checks": {
+    "hostnames_scrubbed": true,
+    "personal_emails_excluded": true,
+    "cargo_lock_committed": true,
+    "rust_toolchain_pinned": true
+  }
+}

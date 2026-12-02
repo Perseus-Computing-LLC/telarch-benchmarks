@@ -1,3 +1,3 @@
 scenario,items,budget_tokens,iterations,ops_per_sec,latency_p50_us,latency_p95_us,latency_p99_us
-small_context,10,60,2000,499039.9718541455,1.943,2.091,3.127
-large_context,200,1500,500,20254.251620593306,43.186,46.103,52.228
+small_context,10,60,2000,587347.8805698567,1.658,1.691,1.777
+large_context,200,1500,500,23250.99396836665,36.334,38.77,42.302

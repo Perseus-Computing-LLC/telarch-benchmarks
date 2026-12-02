@@ -1,0 +1,65 @@
+{
+  "benchmark": "telarch-benchmarks-phase1",
+  "suite": "Telarch Suite (TCI)",
+  "host": "Linux x86_64, 13th Gen Intel Core i5-13500, 20 logical CPUs",
+  "timestamp_utc": "2026-12-02T14:59:12Z",
+  "harpe": {
+    "small_context": {
+      "items": 10,
+      "input_tokens": 210,
+      "budget_tokens": 60,
+      "iterations": 2000,
+      "ops_per_sec": 321702.86333242024,
+      "latency_p50_us": 3.053,
+      "latency_p95_us": 3.181,
+      "latency_p99_us": 3.366
+    },
+    "large_context": {
+      "items": 200,
+      "input_tokens": 6800,
+      "budget_tokens": 1500,
+      "iterations": 500,
+      "ops_per_sec": 19042.830410531813,
+      "latency_p50_us": 36.356,
+      "latency_p95_us": 62.504,
+      "latency_p99_us": 71.367
+    },
+    "token_optimization_pct": 78.0
+  },
+  "kibisis": {
+    "vault_put_entities": 10000,
+    "vault_put_duration_ms": 77.544699,
+    "vault_put_ops_per_sec": 128957.88015116288,
+    "vault_search_iterations": 1000,
+    "vault_search_p50_us": 253.446,
+    "vault_search_p95_us": 598.701,
+    "vault_search_p99_us": 664.581,
+    "vault_audit_verify_events": 10000,
+    "vault_audit_verify_duration_ms": 63.692386000000006,
+    "vault_audit_verify_ops_per_sec": 157004.6378856022,
+    "concurrency_leases": {
+      "label": "contended lease round-trip",
+      "threads": 8,
+      "resources": 10,
+      "iters_per_thread": 2000,
+      "total_attempts": 16000,
+      "duration_ms": 15.28667,
+      "round_trips_per_sec": 667902.1657430951,
+      "attempts_per_sec": 1046663.5310371716,
+      "acquisitions": 10210,
+      "conflict_rejections": 5790
+    }
+  },
+  "argus": {
+    "append_events": 10000,
+    "append_duration_ms": 22.382521999999998,
+    "append_ops_per_sec": 446777.17729932314,
+    "verify_events": 10000,
+    "verify_duration_ms": 6.144161,
+    "verify_ops_per_sec": 1627561.5173495614,
+    "tamper_detection_us": 30.606,
+    "tamper_edited_event": 42,
+    "tamper_reported_event": 42,
+    "tamper_resistance_pass": true
+  }
+}

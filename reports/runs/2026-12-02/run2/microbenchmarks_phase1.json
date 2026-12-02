@@ -1,0 +1,65 @@
+{
+  "benchmark": "telarch-benchmarks-phase1",
+  "suite": "Telarch Suite (TCI)",
+  "host": "Linux x86_64, 13th Gen Intel Core i5-13500, 20 logical CPUs",
+  "timestamp_utc": "2026-12-02T15:02:10Z",
+  "harpe": {
+    "small_context": {
+      "items": 10,
+      "input_tokens": 210,
+      "budget_tokens": 60,
+      "iterations": 2000,
+      "ops_per_sec": 587472.0987470101,
+      "latency_p50_us": 1.662,
+      "latency_p95_us": 1.702,
+      "latency_p99_us": 1.741
+    },
+    "large_context": {
+      "items": 200,
+      "input_tokens": 6800,
+      "budget_tokens": 1500,
+      "iterations": 500,
+      "ops_per_sec": 23519.864360001444,
+      "latency_p50_us": 36.076,
+      "latency_p95_us": 38.894,
+      "latency_p99_us": 45.664
+    },
+    "token_optimization_pct": 78.0
+  },
+  "kibisis": {
+    "vault_put_entities": 10000,
+    "vault_put_duration_ms": 77.22198800000001,
+    "vault_put_ops_per_sec": 129496.79565359026,
+    "vault_search_iterations": 1000,
+    "vault_search_p50_us": 232.837,
+    "vault_search_p95_us": 533.765,
+    "vault_search_p99_us": 597.31,
+    "vault_audit_verify_events": 10000,
+    "vault_audit_verify_duration_ms": 34.169900000000005,
+    "vault_audit_verify_ops_per_sec": 292655.2316512486,
+    "concurrency_leases": {
+      "label": "contended lease round-trip",
+      "threads": 8,
+      "resources": 10,
+      "iters_per_thread": 2000,
+      "total_attempts": 16000,
+      "duration_ms": 14.787381,
+      "round_trips_per_sec": 683014.7948443338,
+      "attempts_per_sec": 1082003.6353969644,
+      "acquisitions": 10100,
+      "conflict_rejections": 5900
+    }
+  },
+  "argus": {
+    "append_events": 10000,
+    "append_duration_ms": 13.348352,
+    "append_ops_per_sec": 749156.1505120632,
+    "verify_events": 10000,
+    "verify_duration_ms": 4.644042,
+    "verify_ops_per_sec": 2153296.632545528,
+    "tamper_detection_us": 21.884,
+    "tamper_edited_event": 42,
+    "tamper_reported_event": 42,
+    "tamper_resistance_pass": true
+  }
+}
