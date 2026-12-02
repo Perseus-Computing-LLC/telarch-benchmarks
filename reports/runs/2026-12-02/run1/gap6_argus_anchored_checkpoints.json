@@ -1,0 +1,19 @@
+{
+  "benchmark": "telarch-gap6-argus-anchored-heads",
+  "suite": "Telarch Suite (TCI)",
+  "host": "Linux x86_64, 13th Gen Intel Core i5-13500, 20 logical CPUs",
+  "timestamp_utc": "2026-12-02T15:00:47Z",
+  "total_events": 10000,
+  "checkpoint_origin": "telarch.ai/argus/checkpoint/v1",
+  "checkpoint_sequence": 10000,
+  "checkpoint_head_hash": "2848cfd6ef737e597de45863ff3b4741ebbc7bc4ab8c8c43e490d7aff54702e5",
+  "checkpoint_signature_hex": "a14ab700d35baea70d23df1e79610a7c98f026d2d4a471ee9851a08fe7148b9e7bc977bf0459e5c69fcf2999b19647cf2b29a1ef177b5633e9be2677c1b0cb06",
+  "checkpoint_signing_latency_us": 41.684,
+  "honest_chain_verified_anchored": true,
+  "unanchored_rewrite_evaded_detection": true,
+  "anchored_rewrite_caught": true,
+  "tamper_detection_error_detail": "Failed validation: broken_seq=Some(10000)",
+  "forged_checkpoint_signature_rejected": true,
+  "anchored_verification_duration_ms": 4.811087000000001,
+  "anchored_verification_throughput_events_per_sec": 2078532.356617122
+}

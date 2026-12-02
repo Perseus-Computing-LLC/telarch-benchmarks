@@ -1,0 +1,385 @@
+{
+ "meta": {
+  "release": "v0.1.0-alpha.13",
+  "source": "claims.json",
+  "benchmark_commit": "ab21f8b",
+  "generated": "2026-12-02T15:07:01Z",
+  "hardware": "Linux x86_64, 13th Gen Intel Core i5-13500, 20 logical CPUs; Rust programs and Python scripts run under `taskset -c 0-9` at nice 15, ionice -c2 -n7 (performance-core threads)",
+  "toolchain": "rustc 1.97.1",
+  "crate_versions": {
+   "harpe": "0.1.0-alpha.15",
+   "kibisis": "0.1.0-alpha.19",
+   "argus-ledger": "0.1.0-alpha.11"
+  },
+  "run_count": 3,
+  "runs": [
+   "reports/runs/2026-12-02/run1",
+   "reports/runs/2026-12-02/run2",
+   "reports/runs/2026-12-02/run3"
+  ],
+  "left_out": {},
+  "note": "Figures of record for this release: median and [min, max] of the listed runs on the host named in 'hardware'. drift_check.py compares a later claims.json from the same host against them."
+ },
+ "figures": {
+  "harpe_small_p50_us": {
+   "value": 1.662,
+   "range": [
+    1.658,
+    3.053
+   ],
+   "unit": "\u00b5s",
+   "run_count": 3,
+   "higher_is_better": false
+  },
+  "harpe_large_p50_us": {
+   "value": 36.334,
+   "range": [
+    36.076,
+    36.356
+   ],
+   "unit": "\u00b5s",
+   "run_count": 3,
+   "higher_is_better": false
+  },
+  "harpe_large_reduction_pct": {
+   "value": 78.0,
+   "range": [
+    78.0,
+    78.0
+   ],
+   "unit": "%",
+   "run_count": 3,
+   "higher_is_better": true
+  },
+  "harpe_curve_turns": {
+   "value": 100000,
+   "range": [
+    100000,
+    100000
+   ],
+   "unit": "turns",
+   "run_count": 3,
+   "higher_is_better": null
+  },
+  "harpe_curve_reduction_pct": {
+   "value": 78.29,
+   "range": [
+    78.29,
+    78.29
+   ],
+   "unit": "%",
+   "run_count": 3,
+   "higher_is_better": true
+  },
+  "harpe_curve_overruns": {
+   "value": 0,
+   "range": [
+    0,
+    0
+   ],
+   "unit": "turns",
+   "run_count": 3,
+   "higher_is_better": false
+  },
+  "harpe_curve_avg_us": {
+   "value": 35.62,
+   "range": [
+    35.6,
+    37.2
+   ],
+   "unit": "\u00b5s",
+   "run_count": 3,
+   "higher_is_better": false
+  },
+  "harpe_curve_harness_us": {
+   "value": 23.37,
+   "range": [
+    23.32,
+    24.26
+   ],
+   "unit": "\u00b5s",
+   "run_count": 3,
+   "higher_is_better": false
+  },
+  "kib_lease16_cycles": {
+   "value": 80132,
+   "range": [
+    45345,
+    94748
+   ],
+   "unit": "cycles/s",
+   "run_count": 3,
+   "higher_is_better": true
+  },
+  "kib_lease32_cycles": {
+   "value": 47147,
+   "range": [
+    27527,
+    52799
+   ],
+   "unit": "cycles/s",
+   "run_count": 3,
+   "higher_is_better": true
+  },
+  "kib_lease16_decisions": {
+   "value": 1588739,
+   "range": [
+    1351055,
+    1906883
+   ],
+   "unit": "decisions/s",
+   "run_count": 3,
+   "higher_is_better": true
+  },
+  "kib_lease32_decisions": {
+   "value": 1817726,
+   "range": [
+    1427674,
+    1820657
+   ],
+   "unit": "decisions/s",
+   "run_count": 3,
+   "higher_is_better": true
+  },
+  "kib_lease_expiry_recovery_ms": {
+   "value": 1695.8,
+   "range": [
+    1253.6,
+    1882.9
+   ],
+   "unit": "ms",
+   "run_count": 3,
+   "higher_is_better": false
+  },
+  "kib_split_brain": {
+   "value": 0,
+   "range": [
+    0,
+    0
+   ],
+   "unit": "events",
+   "run_count": 3,
+   "higher_is_better": false
+  },
+  "kib_rollbacks": {
+   "value": 0,
+   "range": [
+    0,
+    0
+   ],
+   "unit": "events",
+   "run_count": 3,
+   "higher_is_better": false
+  },
+  "kib_put_ops": {
+   "value": 128990,
+   "range": [
+    128958,
+    129497
+   ],
+   "unit": "ops/s",
+   "run_count": 3,
+   "higher_is_better": true
+  },
+  "kib_lease8_round_trips": {
+   "value": 683015,
+   "range": [
+    667902,
+    738901
+   ],
+   "unit": "round trips/s",
+   "run_count": 3,
+   "higher_is_better": true
+  },
+  "argus_events": {
+   "value": 1000000,
+   "range": [
+    1000000,
+    1000000
+   ],
+   "unit": "events",
+   "run_count": 3,
+   "higher_is_better": null
+  },
+  "argus_append_eps": {
+   "value": 872378,
+   "range": [
+    733857,
+    893784
+   ],
+   "unit": "events/s",
+   "run_count": 3,
+   "higher_is_better": true
+  },
+  "argus_append_us": {
+   "value": 1.146,
+   "range": [
+    1.119,
+    1.363
+   ],
+   "unit": "\u00b5s",
+   "run_count": 3,
+   "higher_is_better": false
+  },
+  "argus_file_append_eps": {
+   "value": 1255,
+   "range": [
+    1186,
+    1259
+   ],
+   "unit": "events/s",
+   "run_count": 3,
+   "higher_is_better": true
+  },
+  "argus_file_append_1m_eps": {
+   "value": 861,
+   "range": [
+    861,
+    861
+   ],
+   "unit": "events/s",
+   "run_count": 1,
+   "higher_is_better": true
+  },
+  "argus_verify_eps": {
+   "value": 2119976,
+   "range": [
+    2001065,
+    2191630
+   ],
+   "unit": "events/s",
+   "run_count": 3,
+   "higher_is_better": true
+  },
+  "argus_tamper_seq": {
+   "value": 500000,
+   "range": [
+    500000,
+    500000
+   ],
+   "unit": "sequence no.",
+   "run_count": 3,
+   "higher_is_better": null
+  },
+  "argus_tamper_ms": {
+   "value": 225.94,
+   "range": [
+    225.67,
+    266.81
+   ],
+   "unit": "ms",
+   "run_count": 3,
+   "higher_is_better": false
+  },
+  "argus_anchored_rewrite_caught": {
+   "value": true,
+   "range": [
+    true,
+    true
+   ],
+   "unit": "bool",
+   "run_count": 3,
+   "higher_is_better": null
+  },
+  "argus_checkpoint_sign_us": {
+   "value": 35.397,
+   "range": [
+    35.323,
+    41.684
+   ],
+   "unit": "\u00b5s",
+   "run_count": 3,
+   "higher_is_better": false
+  },
+  "swarm_0pct_converged": {
+   "value": true,
+   "range": [
+    true,
+    true
+   ],
+   "unit": "bool",
+   "run_count": 3,
+   "higher_is_better": null
+  },
+  "swarm_0pct_missing": {
+   "value": 0,
+   "range": [
+    0,
+    0
+   ],
+   "unit": "messages",
+   "run_count": 3,
+   "higher_is_better": false
+  },
+  "swarm_25pct_converged": {
+   "value": false,
+   "range": [
+    false,
+    false
+   ],
+   "unit": "bool",
+   "run_count": 3,
+   "higher_is_better": null
+  },
+  "swarm_25pct_missing": {
+   "value": 3150,
+   "range": [
+    3150,
+    3150
+   ],
+   "unit": "messages",
+   "run_count": 3,
+   "higher_is_better": false
+  },
+  "swarm_50pct_converged": {
+   "value": false,
+   "range": [
+    false,
+    false
+   ],
+   "unit": "bool",
+   "run_count": 3,
+   "higher_is_better": null
+  },
+  "swarm_50pct_missing": {
+   "value": 11250,
+   "range": [
+    11250,
+    11250
+   ],
+   "unit": "messages",
+   "run_count": 3,
+   "higher_is_better": false
+  },
+  "kib_multiproc_split_brain": {
+   "value": 0,
+   "range": [
+    0,
+    0
+   ],
+   "unit": "events",
+   "run_count": 3,
+   "higher_is_better": false
+  },
+  "kib_stale_writes_rejected": {
+   "value": 0,
+   "range": [
+    0,
+    0
+   ],
+   "unit": "writes",
+   "run_count": 3,
+   "higher_is_better": false
+  },
+  "harpe_quality_recall_pct": {
+   "value": 100.0,
+   "range": [
+    100.0,
+    100.0
+   ],
+   "unit": "%",
+   "run_count": 3,
+   "higher_is_better": true
+  }
+ }
+}

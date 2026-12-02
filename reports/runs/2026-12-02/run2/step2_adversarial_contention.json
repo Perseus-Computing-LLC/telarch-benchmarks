@@ -1,0 +1,49 @@
+{
+  "benchmark": "telarch-step2-adversarial-contention",
+  "suite": "Telarch Suite (TCI)",
+  "host": "Linux x86_64, 13th Gen Intel Core i5-13500, 20 logical CPUs",
+  "timestamp_utc": "2026-12-02T15:02:19Z",
+  "scenario_16_workers": {
+    "worker_count": 16,
+    "total_attempts": 32000,
+    "successful_leases": 1074,
+    "conflicts_blocked": 30926,
+    "split_brain_violations": 0,
+    "fencing_token_rollbacks": 0,
+    "highest_fencing_token": 1074,
+    "elapsed_ms": 23.685188,
+    "lease_ttl_requested_ms": 1000,
+    "turnover_mechanism": "explicit release by the holder",
+    "lease_cycles_per_sec": 45344.79523658415,
+    "lease_decisions_per_sec": 1351055.3515555798,
+    "rejection_rate": 0.9664375,
+    "throughput_ops_per_sec": 1351055.3515555798,
+    "avg_contention_latency_us": 0.7401621249999999,
+    "audit_passed": true
+  },
+  "scenario_32_workers": {
+    "worker_count": 32,
+    "total_attempts": 32000,
+    "successful_leases": 617,
+    "conflicts_blocked": 31383,
+    "split_brain_violations": 0,
+    "fencing_token_rollbacks": 0,
+    "highest_fencing_token": 617,
+    "elapsed_ms": 22.414073,
+    "lease_ttl_requested_ms": 1000,
+    "turnover_mechanism": "explicit release by the holder",
+    "lease_cycles_per_sec": 27527.34855463351,
+    "lease_decisions_per_sec": 1427674.4793326943,
+    "rejection_rate": 0.98071875,
+    "throughput_ops_per_sec": 1427674.4793326943,
+    "avg_contention_latency_us": 0.7004397812500001,
+    "audit_passed": true
+  },
+  "lease_expiry_turnover": {
+    "lease_ttl_requested_ms": 1000,
+    "recovery_ms": 1695.840607,
+    "rejected_before_expiry": 332,
+    "fencing_token_advanced": true,
+    "recovered": true
+  }
+}

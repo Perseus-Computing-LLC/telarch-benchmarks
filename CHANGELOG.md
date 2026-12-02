@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0-alpha.13] - 2026-12-02
+
+This release measures `harpe 0.1.0-alpha.15`, `kibisis 0.1.0-alpha.19`, and `argus-ledger 0.1.0-alpha.11` on a clean
+commit (`ab21f8b`, clearing the prior `-dirty` tag and restoring measured `kib_multiproc_split_brain` with
+`split_brain_method` recorded per scenario). The 1,000,000-event on-disk FileLedger figure is carried over as before
+(the 100,000-event repeated runs were re-measured against `argus-ledger 0.1.0-alpha.11`).
+
+### Changed
+
+- **Vendor (`ab21f8b`):** Re-vendored all three crates byte-identically via `git archive` from their release tags and
+  pinned CI and `evals/pyproject.toml` to the attested release wheels (including all three prebuilt `*-native` wheels):
+  - `harpe`: `v0.1.0-alpha.15` (`65a4ccea3ea714f34476c02e37adc1131d998b55`)
+  - `kibisis`: `v0.1.0-alpha.19` (`9550543a63513e161f6e17c8102fbc023ee82e72`)
+  - `argus-ledger`: `v0.1.0-alpha.11` (`39dd1f5f21c6e63754600c74e3768f2dada2478c`)
+- **Re-measure (3 pinned runs at `ab21f8b`, `reports/runs/2026-12-02/run1..3`, baseline `baselines/v0.1.0-alpha.13.json`):**
+  - `harpe_curve_avg_us`: `24.46 µs` -> `35.62 µs` (`+45.6%`, range `35.6–37.2 µs`). Cause: vendored crate behaviour change — `harpe 0.1.0-alpha.15` replaced single-key `sort_by_key(|a| a.priority)` in `PrunePolicy::LowestPriority` with deterministic newest-first tie-breaking (`a.priority.cmp(&b.priority).then_with(|| b.created_at.total_cmp(&a.created_at))`).
+  - `harpe_small_p50_us`: `2.026 µs` -> `1.662 µs` (`-18.0%`); `harpe_large_p50_us`: `43.74 µs` -> `36.334 µs` (`-16.9%`); `harpe_curve_harness_us`: `26.6 µs` -> `23.37 µs` (`-12.1%`).
+  - `kib_lease8_round_trips`: `714,509` -> `683,015` (`-4.4%`, range `667,902–738,901`, overlapping baseline).
+  - `argus_append_eps`: `896,167` -> `872,378` (`-2.7%`); `argus_append_us`: `1.116 µs` -> `1.146 µs` (`+2.7%`); `argus_file_append_eps`: `1,277` -> `1,255` (`-1.7%`, with `argus-ledger 0.1.0-alpha.11` adding `LOCK_EX`/`O_NOFOLLOW`/directory-sync durability parity).
+  - `kib_multiproc_split_brain`: `0` events across 2–32 concurrent OS processes (`status: measured`, `split_brain_method` recorded on all 5 scenarios).
+
 ## [0.1.0-alpha.12] - 2026-11-05
 
 This release measures harpe 0.1.0-alpha.12 (adds the exact knapsack kernel, `src/knapsack.rs`, to the crate) and

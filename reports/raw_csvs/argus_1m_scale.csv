@@ -1,7 +1,7 @@
 metric,value,unit
 total_events,1000000,events
-append_duration_ms,1115.862924,ms
-append_throughput_events_per_sec,896167.4220838258,events/s
-verification_throughput_events_per_sec,2092959.744707133,events/s
-tamper_detection_latency_us,239925.626,µs
+append_duration_ms,1146.2923250000001,ms
+append_throughput_events_per_sec,872377.8203784099,events/s
+verification_throughput_events_per_sec,2119975.8303251565,events/s
+tamper_detection_latency_us,225669.092,µs
 tamper_detected_at_sequence,500000,sequence_no
