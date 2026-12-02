@@ -29,6 +29,7 @@ class Context:
     max_usd: float | None = None
     resume: Path | None = None
     retrieval_only: bool = False  # a $0 screen: memory only, no reader or judge calls
+    answers_only: bool = False  # generate reader answers without calling a judge (for disconnected runs judged later)
     no_cache: bool = False  # --no-cache: every model call goes to the provider (fresh draws); stored in the manifest
     partition: str | None = None  # --partition dev|holdout (holdout.py); None runs every group
     prereg: Path | None = None  # --holdout-prereg: the pre-registration a holdout run is made under
@@ -40,6 +41,8 @@ def base_config(ctx: Context, extra: dict[str, Any]) -> dict[str, Any]:
               "judge": ctx.judge.describe()}
     if ctx.retrieval_only:
         config["retrieval_only"] = True
+    if ctx.answers_only:
+        config["answers_only"] = True
     if ctx.no_cache:  # absent otherwise, so earlier runs' configs and their resumes are unchanged
         config["no_cache"] = True
     config.update(extra)
@@ -167,6 +170,9 @@ def common_summary(rows: list[dict], meter: Meter | None, stop: str | None, expe
         "reader_prompt_tokens": distribution([r["reader_usage"]["prompt_tokens"] for r in ok
                                               if r.get("reader_usage", {}).get("prompt_tokens") is not None]),
     }
+    elapsed = [r["reader_elapsed_s"] for r in ok if r.get("reader_elapsed_s") is not None]
+    if elapsed:
+        summary["reader_elapsed_s"] = distribution(elapsed)
     speakers = speaker_summary(ok)
     if speakers:
         summary["speaker_share"] = speakers

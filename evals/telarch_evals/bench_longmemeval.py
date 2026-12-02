@@ -13,6 +13,7 @@ turn's own session (answer_coverage), with the session-blind value and where in 
 from __future__ import annotations
 
 import json
+import time
 from collections import OrderedDict, defaultdict
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -300,15 +301,23 @@ def run(ctx: Context, *, split: str = "s", cot: bool = True, limit: int | None =
 
     def work(qid: str, payload: Any) -> dict:
         meta, prompt, memory, ev = payload
+        t0 = time.perf_counter()
         reply = ctx.reader.complete(prompt)
+        elapsed_s = round(time.perf_counter() - t0, 4)
         hypothesis = reply.text
+        if ctx.answers_only:
+            return {"id": qid, "question_id": qid, "question_type": meta["question_type"],
+                    "question": meta["question"], "answer": meta["answer"], "hypothesis": hypothesis,
+                    "judged": False, "reader_model": reply.model, "reader_usage": reply.usage,
+                    "reader_elapsed_s": elapsed_s, "memory": memory, "evidence": ev,
+                    "prompt_sha256": prompt_sha256(prompt)}
         check = official.anscheck_prompt(meta["question_type"], meta["question"], meta["answer"], hypothesis,
                                          abstention="_abs" in qid)
         verdict = ctx.judge.complete([{"role": "user", "content": check}], max_tokens=10)
         return {"id": qid, "question_id": qid, "question_type": meta["question_type"], "hypothesis": hypothesis,
                 "autoeval_label": {"model": judge_model, "label": "yes" in verdict.text.strip().lower()},
                 "judge_reply": verdict.text, "reader_model": reply.model, "judge_model": verdict.model,
-                "reader_usage": reply.usage, "memory": memory, "evidence": ev,
+                "reader_usage": reply.usage, "reader_elapsed_s": elapsed_s, "memory": memory, "evidence": ev,
                 "prompt_sha256": prompt_sha256(prompt)}  # the prompt the reader received, as a screen row digests it
 
     if ctx.retrieval_only:  # a $0 screen: memory and evidence recall only, no reader or judge calls
@@ -323,7 +332,81 @@ def run(ctx: Context, *, split: str = "s", cot: bool = True, limit: int | None =
 
     stop = execute(log, jobs(), work, workers=ctx.workers, meter=ctx.meter, max_usd=ctx.max_usd)
     rows = log.rows()
+    summary = summarize_answers(rows, ctx.meter, stop, expected) if ctx.answers_only else summarize(rows, ctx.meter, stop, expected)
+    predictions = "".join(json.dumps({"question_id": r["question_id"], "hypothesis": r["hypothesis"]},
+                                     ensure_ascii=False) + "\n" for r in rows if r.get("status") == "ok")
+    return log.finish(summary, {"predictions.jsonl": predictions})
+
+
+def summarize_answers(rows: list[dict], meter=None, stop: str | None = None, expected: int | None = None) -> dict:
+    ok = [r for r in rows if r.get("status") == "ok"]
+    summary = common_summary(rows, meter, stop, expected if expected is not None else len(rows))
+    summary.update({
+        "benchmark": "longmemeval",
+        "answers_only": True,
+        "evidence_session_recall": mean([r["evidence"]["session_recall"] for r in ok
+                                         if "session_recall" in r.get("evidence", {}) and "_abs" not in r["question_id"]]),
+        "evidence_round_recall": mean([r["evidence"]["round_recall"] for r in ok
+                                       if "round_recall" in r.get("evidence", {}) and "_abs" not in r["question_id"]]),
+        **coverage_summary(rows),
+    })
+    return summary
+
+
+def judge_run(ctx: Context, answers_dir: Path, *, official: LongMemEvalOfficial | None = None) -> Path:
+    """Score a completed --answers-only LongMemEval run using the official judge."""
+    answers_dir = Path(answers_dir)
+    src_manifest = json.loads((answers_dir / "manifest.json").read_text("utf-8"))
+    src_summary = json.loads((answers_dir / "summary.json").read_text("utf-8"))
+    if src_manifest.get("benchmark") != "longmemeval":
+        raise SystemExit(f"{answers_dir} is not a longmemeval run")
+    if not src_summary.get("complete"):
+        raise SystemExit(f"{answers_dir} is not complete; finish answer generation before judging")
+    src_rows_path = answers_dir / "judgments.jsonl"
+    src_rows = [json.loads(line) for line in src_rows_path.read_text("utf-8").splitlines() if line.strip()]
+    ok_src = [r for r in src_rows if r.get("status") == "ok"]
+    official = official or LongMemEvalOfficial()
+    judge_model = official.judge_model(ctx.judge.model)
+    answers_rec = record_local(src_rows_path)
+    config = {
+        **src_manifest["config"],
+        "answers_only": False,
+        "judged_from": src_manifest.get("run_id", answers_dir.name),
+        "answers_sha256": answers_rec["sha256"],
+        "judge": ctx.judge.describe(),
+    }
+    if ctx.no_cache:
+        config["no_cache"] = True
+    sources = [answers_rec, record("longmemeval/evaluate_qa.py")]
+    log = RunLog(ctx.runs_root, "longmemeval", config, sources, ctx.resume)
+    expected = len(ok_src)
+
+    def jobs() -> Iterator[tuple[str, Any]]:
+        for r in ok_src:
+            qid = r["question_id"]
+            if qid not in log.done:
+                yield qid, r
+
+    def work(qid: str, row: dict) -> dict:
+        check = official.anscheck_prompt(row["question_type"], row["question"], row["answer"], row["hypothesis"],
+                                         abstention="_abs" in qid)
+        verdict = ctx.judge.complete([{"role": "user", "content": check}], max_tokens=10)
+        out = {
+            "id": qid, "question_id": qid, "question_type": row["question_type"], "hypothesis": row["hypothesis"],
+            "autoeval_label": {"model": judge_model, "label": "yes" in verdict.text.strip().lower()},
+            "judge_reply": verdict.text, "reader_model": row.get("reader_model"), "judge_model": verdict.model,
+            "reader_usage": row.get("reader_usage", {}), "memory": row.get("memory", {}),
+            "evidence": row.get("evidence", {}), "prompt_sha256": row.get("prompt_sha256"),
+        }
+        if "reader_elapsed_s" in row:
+            out["reader_elapsed_s"] = row["reader_elapsed_s"]
+        return out
+
+    stop = execute(log, jobs(), work, workers=ctx.workers, meter=ctx.meter, max_usd=ctx.max_usd)
+    rows = log.rows()
     summary = summarize(rows, ctx.meter, stop, expected)
+    summary["judged_from"] = src_manifest.get("run_id", answers_dir.name)
+    summary["answers_sha256"] = answers_rec["sha256"]
     predictions = "".join(json.dumps({"question_id": r["question_id"], "hypothesis": r["hypothesis"]},
                                      ensure_ascii=False) + "\n" for r in rows if r.get("status") == "ok")
     return log.finish(summary, {"predictions.jsonl": predictions})

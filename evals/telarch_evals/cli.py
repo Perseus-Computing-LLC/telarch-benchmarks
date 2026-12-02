@@ -159,6 +159,8 @@ def _common(p: argparse.ArgumentParser) -> None:
                    help="with --partition holdout: the pre-registration this read is made under (JSON with a prereg "
                         "block and this partition's holdout_digest)")
     r.add_argument("--retrieval-only", action="store_true", help="$0 screen: memory and evidence recall only, no model calls; runs go to $TELARCH_EVALS_HOME/screens")
+    r.add_argument("--answers-only", action="store_true",
+                   help="generate reader answers without calling a judge (longmemeval/locomo; score later with `telarch-evals judge`)")
 
 
 PARTITIONED = ("longmemeval", "locomo", "beam")
@@ -199,6 +201,18 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("sources", help="list the pinned inputs and their licenses")
     s = sub.add_parser("summarize", help="recompute a run's summary from judgments.jsonl")
     s.add_argument("run_dir", type=Path)
+    jg = sub.add_parser("judge", help="score a completed --answers-only longmemeval or locomo run with the official judge")
+    jg.add_argument("answers_dir", type=Path)
+    jg.add_argument("--judge-model", help="judge model (default: the benchmark's official judge)")
+    jg.add_argument("--judge-base-url", help="endpoint for the judge (default api.openai.com)")
+    jg.add_argument("--judge-api-key-env", default="OPENAI_API_KEY", help="API key env var for the judge")
+    jg.add_argument("--env-file", help="dotenv file for the judge API key")
+    jg.add_argument("--price", action="append", default=[], metavar="MODEL=IN,OUT")
+    jg.add_argument("--workers", type=int, default=4, help="parallel judge calls (default 4)")
+    jg.add_argument("--max-usd", type=float, help="stop once estimated judge spend reaches this")
+    jg.add_argument("--resume", type=Path, help="continue an earlier judging run directory")
+    jg.add_argument("--runs-dir", type=Path, help="where runs and the run ledger go (default $TELARCH_EVALS_HOME/runs)")
+    jg.add_argument("--no-cache", action="store_true", help="do not reuse cached judge responses")
     v = sub.add_parser("verify", help="check the run ledger's hash chain and every completed run's files")
     v.add_argument("--runs-dir", type=Path)
     t = sub.add_parser("tombstone", help="record that a completed run's directory was removed on purpose, so "
@@ -468,20 +482,57 @@ def cmd_summarize(run_dir: Path) -> int:
     return 0
 
 
+def cmd_judge(args: argparse.Namespace) -> int:
+    answers_dir = args.answers_dir
+    manifest = json.loads((answers_dir / "manifest.json").read_text("utf-8"))
+    bench = manifest.get("benchmark")
+    if bench not in ("longmemeval", "locomo"):
+        raise SystemExit(f"judge only supports longmemeval and locomo runs, got {bench!r}")
+    defaults = DEFAULTS[bench]
+    judge_model = args.judge_model or defaults["judge"]
+    if judge_model != defaults["judge"]:
+        print(f"note: {judge_model} is not the official {bench} judge ({defaults['judge']}); scores will not be "
+              "comparable with published results", file=sys.stderr)
+    meter = Meter(_prices(args.price))
+    cache = None if args.no_cache else Cache(home() / "llm-cache.sqlite")
+    try:
+        judge = ChatClient(judge_model, base_url=args.judge_base_url, api_key_env=args.judge_api_key_env,
+                           env_file=args.env_file, max_tokens=defaults["judge_max_tokens"], cache=cache, meter=meter)
+        runs_root = args.runs_dir or home() / "runs"
+        ctx = Context(runs_root=runs_root, workdir=answers_dir, system=make_system("none", answers_dir, budget=None,
+                      candidates=0, per_term=0, policy="least_relevant", admission_gate=False, encrypt=False),
+                      reader=OfflineClient("reader"), judge=judge, meter=meter, workers=args.workers,
+                      max_usd=args.max_usd, resume=args.resume, no_cache=args.no_cache)
+        out = bench_longmemeval.judge_run(ctx, answers_dir) if bench == "longmemeval" else bench_locomo.judge_run(ctx, answers_dir)
+    finally:
+        if cache is not None:
+            cache.close()
+    summary = json.loads((out / "summary.json").read_text("utf-8"))
+    print(headline(summary))
+    print(f"run directory: {out}")
+    return 0 if summary.get("complete") else 3
+
+
 def headline(summary: dict) -> str:
     bench = summary.get("benchmark")
     lines = [f"{bench}: {summary.get('rows')} scored, {summary.get('errors')} errors, "
              f"{'complete' if summary.get('complete') else 'INCOMPLETE'}"
              + (f" (stopped: {summary['stopped']})" if summary.get("stopped") else "")]
     if bench == "longmemeval":
-        lines.append(f"  overall accuracy {summary.get('overall_accuracy')}, task-averaged {summary.get('task_averaged_accuracy')}")
-        for name, v in summary.get("by_question_type", {}).items():
-            lines.append(f"    {name:28} {v['accuracy']}  (n={v['n']})")
+        if summary.get("answers_only"):
+            lines.append("  answers only (unjudged)")
+        else:
+            lines.append(f"  overall accuracy {summary.get('overall_accuracy')}, task-averaged {summary.get('task_averaged_accuracy')}")
+            for name, v in summary.get("by_question_type", {}).items():
+                lines.append(f"    {name:28} {v['accuracy']}  (n={v['n']})")
         lines.append(f"  evidence session recall {summary.get('evidence_session_recall')}")
     elif bench == "locomo":
-        lines.append(f"  J {summary.get('j_overall')}, F1 {summary.get('f1_overall')}, evidence recall {summary.get('evidence_recall')}")
-        for name, v in summary.get("by_category", {}).items():
-            lines.append(f"    {name:14} J {v['j']}  F1 {v['f1']}  (n={v['n']})")
+        if summary.get("answers_only"):
+            lines.append(f"  answers only (unjudged), F1 {summary.get('f1_overall')}, evidence recall {summary.get('evidence_recall')}")
+        else:
+            lines.append(f"  J {summary.get('j_overall')}, F1 {summary.get('f1_overall')}, evidence recall {summary.get('evidence_recall')}")
+            for name, v in summary.get("by_category", {}).items():
+                lines.append(f"    {name:14} J {v['j']}  F1 {v['f1']}  (n={v['n']})")
     elif bench == "beam":
         lines.append(f"  overall {summary.get('overall')}")
         for name, v in summary.get("by_ability", {}).items():
@@ -508,6 +559,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_sources()
     if args.command == "summarize":
         return cmd_summarize(args.run_dir)
+    if args.command == "judge":
+        return cmd_judge(args)
     if args.command == "verify":
         result = verify(args.runs_dir or home() / "runs")
         print(json.dumps(result, indent=2))
@@ -572,8 +625,18 @@ def main(argv: list[str] | None = None) -> int:
     if args.resume and (args.resume / "manifest.json").exists():
         cache_salt = json.loads((args.resume / "manifest.json").read_text("utf-8")).get("config", {}).get(
             "reader", {}).get("cache_salt")
+    if args.answers_only and bench not in ("longmemeval", "locomo"):
+        raise SystemExit("--answers-only is supported for longmemeval and locomo only")
+    if args.answers_only and args.retrieval_only:
+        raise SystemExit("cannot combine --answers-only with --retrieval-only")
     if args.retrieval_only:
         reader, judge = OfflineClient("reader"), OfflineClient("judge")
+    elif args.answers_only:
+        reader = ChatClient(args.reader_model or defaults["reader"], base_url=args.base_url,
+                            api_key_env=args.api_key_env, env_file=args.env_file,
+                            max_tokens=args.reader_max_tokens or defaults["reader_max_tokens"],
+                            temperature=temperature, cache=cache, meter=meter, cache_salt=cache_salt)
+        judge = OfflineClient("judge")
     else:
         reader = ChatClient(args.reader_model or defaults["reader"], base_url=args.base_url,
                             api_key_env=args.api_key_env, env_file=args.env_file,
@@ -611,8 +674,8 @@ def main(argv: list[str] | None = None) -> int:
         runs_root = args.runs_dir or home() / ("screens" if args.retrieval_only else "runs")
         ctx = Context(runs_root=runs_root, workdir=workdir, system=system, reader=reader, judge=judge, meter=meter,
                       workers=args.workers, max_usd=args.max_usd, resume=args.resume,
-                      retrieval_only=args.retrieval_only, no_cache=args.no_cache, partition=partition,
-                      prereg=args.holdout_prereg)
+                      retrieval_only=args.retrieval_only, answers_only=args.answers_only,
+                      no_cache=args.no_cache, partition=partition, prereg=args.holdout_prereg)
         if bench == "longmemeval":
             ids = set(args.ids.read_text("utf-8").split()) if args.ids else None
             types = {t.strip() for t in args.types.split(",")} if args.types else None
