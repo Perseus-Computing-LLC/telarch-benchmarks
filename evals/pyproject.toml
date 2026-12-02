@@ -11,9 +11,9 @@ license = "MIT"
 requires-python = ">=3.11"
 authors = [{ name = "Perseus Computing LLC" }]
 dependencies = [
-    "kibisis==0.1.0a18",
-    "harpe==0.1.0a14",
-    "argus-ledger==0.1.0a10",
+    "kibisis==0.1.0a19",
+    "harpe==0.1.0a15",
+    "argus-ledger==0.1.0a11",
     "scipy>=1.11",
     "json-repair>=0.30",
     "pyarrow>=15",

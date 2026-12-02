@@ -27,17 +27,17 @@ Agents collect instructions, memory, documents and tool output faster than a mod
 
 ## Install
 
-This README describes 0.1.0-alpha.12 (0.1.0a12 on PyPI). It is a pre-release, so name the version.
+This README describes 0.1.0-alpha.15 (0.1.0a15 on PyPI). It is a pre-release, so name the version.
 
 ```toml
 # Rust: Cargo.toml
 [dependencies]
-harpe = "0.1.0-alpha.12"
+harpe = "0.1.0-alpha.15"
 ```
 
 ```bash
 # Python
-pip install harpe==0.1.0a12
+pip install harpe==0.1.0a15
 ```
 
 ## Quickstart
@@ -77,7 +77,7 @@ Try it without installing anything: [telarch.ai/harpe](https://telarch.ai/harpe)
 
 ## Measured
 
-Medians of five runs of [telarch-benchmarks](https://github.com/Perseus-Computing-LLC/telarch-benchmarks) v0.1.0-alpha.11, built against harpe 0.1.0-alpha.11, with synthetic data on one EC2 m8azn.metal-12xl bare-metal server. Every run, its range and the command that reproduces it are on [telarch.ai/evidence](https://telarch.ai/evidence).
+Medians of five runs of [telarch-benchmarks](https://github.com/Perseus-Computing-LLC/telarch-benchmarks) v0.1.0-alpha.12, built against harpe 0.1.0-alpha.12, with synthetic data on one EC2 m8azn.metal-12xl bare-metal server. Every run, its range and the command that reproduces it are on [telarch.ai/evidence](https://telarch.ai/evidence).
 
 All of these numbers are for the **Rust crate's greedy `LowestPriority` policy** (`knapsack_cost_curve` in telarch-benchmarks). The Python `KNAPSACK_DP` and `DUO_ATTENTION` policies solve an exact 0/1 knapsack; their kernel is timed separately below.
 
@@ -94,8 +94,8 @@ All of these numbers are for the **Rust crate's greedy `LowestPriority` policy**
 | --- | --- |
 | Fewer tokens sent over 100,000 simulated agent turns, 1,200-token budget per turn | 78.3% |
 | Turns that went over the budget | 0 |
-| Median call time, 10 items | 1.83 µs |
-| Median call time, 200 items | 30.88 µs |
+| Median call time, 10 items | 1.77 µs |
+| Median call time, 200 items | 30.90 µs |
 | Tokens removed to fit the budget, 200 items against 1,500 tokens | 78.0% |
 
 "Turns that went over the budget: 0" was measured with the crate's own `HeuristicTokenCounter` counting both the items and the ceiling, so it shows the selection never exceeds the counts it is given. It says nothing about what a provider's tokenizer would charge for the same text; the heuristic undercounts emoji and hex ids and overcounts CJK and prose against tiktoken `o200k_base` (see Limits). Pinned items that alone exceed the ceiling are reported as `over_budget` rather than pruned; none of the synthetic turns hit that case.
@@ -103,7 +103,7 @@ All of these numbers are for the **Rust crate's greedy `LowestPriority` policy**
 ## How it works
 
 - **Pinned items stay.** Items that are pinned or at priority 0 (and, in Python, items of the invariant dimension) are always included. If they alone exceed the budget, nothing else is added and the report shows the overrun (`synthesize` in `src/harpe/engine.py` and `src/lib.rs`).
-- **Greedy by priority by default.** `PrunePolicy.LOWEST_PRIORITY` sorts the other items by priority (lower number first; in Python, newer first among equals) and adds each one that still fits. Other policies order items by age, input order or a relevance score. The Python engine also has `KNAPSACK_DP`: an exact 0/1 knapsack on raw token counts over a per-item utility score while `items × (capacity + 1)` is at most 5,000,000 cells, and a density-greedy pass with slack fill above that; the docstring on `_solve_knapsack_dp` states the rule. An unknown policy raises `ValueError`.
+- **Greedy by priority by default.** `PrunePolicy.LOWEST_PRIORITY` sorts the other items by priority (lower number first, newest first among equals in both Python and Rust) and adds each one that still fits. Other policies order items by age, input order or a relevance score. Both Python (`PrunePolicy.KNAPSACK_DP`) and Rust (`PrunePolicy::KnapsackDp`) also offer an exact 0/1 knapsack on raw token counts over a per-item utility score while `items × (capacity + 1)` is at most 5,000,000 cells, and a density-greedy pass with slack fill above that; the docstring on `_solve_knapsack_dp` states the rule. An unknown policy raises `ValueError`.
 - **Confidential items withheld.** With the default `destination="remote"`, the Python engine drops every item marked confidential before budgeting, so it never takes a slot or reaches the output (`src/harpe/engine.py`).
 - **Token counts.** The default counter takes the larger of two estimates: the number of pieces (a run of ASCII letters, digits and underscores, or any single other non-space character, so each CJK character, emoji or accented letter is one) plus one extra per three characters of any hex run of eight or more, or a quarter of the characters. Rust and Python count the same text the same way; both test suites check the shared vectors in `tests/token_vectors.tsv`, which record tiktoken `o200k_base` counts beside the new vectors for comparison. Items that already have a `token_count` are not counted again. `harpe.tokenizers.TiktokenCounter` (install `harpe[tiktoken]`) or your own `TokenCounter` gives exact counts.
 - **The report says what happened.** `SynthesisReport.effective_budget` is the ceiling the selection was made against (after any dynamic expansion), `reference_time` is the timestamp recency was scored from (the newest item, never the wall clock, so the same input gives the same output), and `over_budget`/`overflow_tokens` say when pinned items alone exceeded the ceiling. `synthesize(..., strict=True)` (Python) and `synthesize_with(..., strict: true)` (Rust) turn that case into an error.
@@ -125,6 +125,7 @@ Report a vulnerability to contact@perseuscomputing.com with `[SECURITY]` in the 
 ## Links
 
 - [telarch.ai/harpe](https://telarch.ai/harpe): overview and a live demo
+- [telarch.ai/chatgpt](https://telarch.ai/chatgpt): Telarch as an app for ChatGPT and a plugin for Codex
 - [Documentation (docs.rs)](https://docs.rs/harpe)
 - [Changelog](CHANGELOG.md)
 
