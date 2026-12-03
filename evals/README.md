@@ -6,23 +6,35 @@ Each benchmark keeps its own scoring. The official prompts and scoring code are 
 
 These evaluation baselines and competitive comparisons are published on [telarch.ai/evidence](https://telarch.ai/evidence#evaluations).
 
-## Standard Baseline Results (October 2026: Round 2 vs Baseline)
+## Current release (2 December 2026)
 
-All 6,111 questions evaluated across reader `gpt-4o-mini`, official judges, full question sets, 0 errors, `verify` valid. Full context uses exact `o200k` token counting across all rows. Scores are percentage accuracy ($\times 100$); brackets denote 2,000-draw paired bootstrap 95% confidence intervals:
+Current release: kibisis 0.1.0a19, harpe 0.1.0a15 and argus-ledger 0.1.0a11 with their shipped defaults, measured 2 December 2026 with the telarch-benchmarks `ff22c4a` harness. Telarch packs up to 8,000 tokens per question. Full context sends the whole history, up to the reader's window. BM25 RAG is plain BM25 retrieval into the same budget. Judges: `gpt-4o-2024-08-06` for LongMemEval-S, and `gpt-4o-mini` with the mem0 J prompt for LoCoMo (the same model family as the `gpt-4o-mini` reader). Brackets are 95% intervals from a paired bootstrap over whole histories (10,000 draws). Runs, manifests and the analysis are in telarch-evals `reports/tradewinds-20261202`.
+
+| Benchmark | Reader | Questions | Telarch | Full context | BM25 RAG | Telarch vs. full context | Telarch vs. BM25 RAG |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **LongMemEval-S** | gpt-4o-mini | 500 | **72.40%** | 54.20% | 71.40% | **+18.20 pts** `[+13.80, +22.60]` | +1.00 pts `[-1.40, +3.60]`, tie |
+| **LoCoMo (J)** | gpt-4o-mini | 1,540 | 71.49% | **75.06%** | 69.35% | **-3.57 pts** `[-5.42, -1.76]`, loss | +2.14 pts `[+0.90, +3.23]` |
+| **LongMemEval-S**, offline | Qwen3-8B | 500 | **70.80%** | 27.20% (32K cap) | not run | **+43.60 pts** `[+38.60, +48.60]` | – |
+| **LoCoMo (J)**, offline | Qwen3-8B | 1,540 | 68.90% | 67.73% (32K cap) | not run | +1.17 pts `[-1.47, +4.01]`, tie | – |
+
+Telarch beats full context on LongMemEval-S, but plain BM25 retrieval into the same budget does about as well there: the 1.00-point gap is inside its interval. LoCoMo histories (about 28K tokens) fit the reader whole, so full context is a ceiling there, and it wins by 3.57 points; most of that loss is on multi-hop questions (-10.99 pts `[-16.36, -5.48]`, 282 questions). The offline rows ran Qwen3-8B (BF16) under vLLM on one NVIDIA A10 inside `unshare -n`, with no outbound network; its 32,768-token window cuts the full-context histories (none of the 500 LongMemEval-S histories fit whole, and 389 of the 1,540 LoCoMo questions did). LoCoMo is licensed CC BY-NC 4.0, for non-commercial research.
+
+## October 2026 round 2 vs baseline (kibisis 0.1.0a7+; not re-run on the current release)
+
+Measured 21 October 2026 with kibisis 0.1.0a7+ (encrypted vault) and reader `gpt-4o-mini`. BEAM and MemoryAgentBench have not been re-run on the current release. The LongMemEval-S and LoCoMo rows are kept as history and are superseded by the current-release table above. Judges: `gpt-4o-2024-08-06` for LongMemEval-S, `gpt-4o-mini` with the mem0 J prompt for LoCoMo, `gpt-4.1-mini` with BEAM's evaluators, and MemoryAgentBench's own metrics (SubEM, EventQA recall, Recall@5) with `gpt-4o` judges for its LongMemEval (S\*) and ∞Bench-Sum sets. Full context uses exact `o200k` token counting. Brackets are 2,000-draw paired bootstrap 95% intervals. The four-benchmark macro average from this round is no longer quoted, because it hid the LoCoMo loss. Scores are percentage accuracy ($\times 100$).
 
 | Benchmark | Questions | Encrypted (Round 1, 0.1.0a5) | **Encrypted Vault (as shipped, 0.1.0a7+)** | Plaintext Index (Round 2) | Full Context Baseline (`o200k`) | Delta (Shipped vs Full) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **LongMemEval-S** | 500 | 64.0% | **72.4%** | **72.4%** | 52.0% | **+20.4 pts** `[+15.6, +25.0]` |
-| **LoCoMo (J)** *(judge: gpt-4o-mini, same family as the reader)* | 1,540 | 70.2% | **70.8%** *(74.2% fit / 75.3% dates)* | 70.8% | **75.5%** | −4.7 pts *(−1.3 fit tie)* `[-3.0, +0.0]` |
+| LongMemEval-S *(superseded)* | 500 | 64.0% | 72.4% | 72.4% | 52.0% | +20.4 pts `[+15.6, +25.0]` |
+| LoCoMo (J) *(superseded; judge gpt-4o-mini, same family as the reader)* | 1,540 | 70.2% | **70.8%** *(74.2% fit / 75.3% dates)* | 70.8% | **75.5%** | −4.7 pts `[-6.2, -3.0]`, loss *(fit routing: −1.3 pts `[-3.0, +0.0]`, tie)* |
 | LoCoMo (token F1)[^locomo-f1] | 1,540 | 43.0% | 44.1% *(46.2% fit / 45.4% dates)* | 44.1% | 46.5% | −2.4 pts |
-| **BEAM 100K** | 400 | 33.7% | **33.9%** | 34.4% | 31.0% | **+2.9 pts** `[-1.1, +6.7]` |
+| **BEAM 100K** | 400 | 33.7% | **33.9%** | 34.4% | 31.0% | +2.9 pts `[-1.1, +6.7]`, tie |
 | **BEAM 500K** | 700 | 37.7% | **36.5%** | 36.3% | 29.5% | **+7.1 pts** `[+4.0, +10.3]` |
 | **BEAM 1M** | 700 | 31.9% | **33.8%** | **33.8%** | 25.2% | **+8.6 pts** `[+6.0, +11.3]` |
 | **BEAM 10M** | 200 | 20.2% | **26.7%** | **26.7%** | 15.9% | **+10.9 pts** `[+4.9, +16.6]` |
 | **MemoryAgentBench** | 2,071 | 38.4% | **45.6%** | **45.6%** | 40.7% | **+4.9 pts** `[+2.4, +7.3]` |
-| **Total / Macro Avg** | **6,111** | 42.3% | **45.7%** *(46.1% fit)* | **45.7%** | 38.5% | **+7.2 pts overall** |
 
-These scores reflect the compact-context `telarch-evals` pipeline (8,000-token Harpe budget, ~7.8k mean reader tokens). For cross-harness reconciliation against the Agent Memory Leaderboard (AML) standard configuration (`gpt-4o-mini-2024-07-18` reader + `Qwen/Qwen3-14B` judge, 48k–64k raw transcript windows) and the `ranker-holdout-20261130` sealed-holdout confirmation, see the methodological disclosure in the repository [`README.md`](../README.md#standard-long-term-memory-evaluations--competitive-baselines).
+The October scores reflect the compact-context `telarch-evals` pipeline (8,000-token Harpe budget, ~7.8k mean reader tokens). For cross-harness reconciliation against the Agent Memory Leaderboard (AML) standard configuration (`gpt-4o-mini-2024-07-18` reader + `Qwen/Qwen3-14B` judge, 48k–64k raw transcript windows) and the `ranker-holdout-20261130` sealed-holdout confirmation, see the methodological disclosure in the repository [`README.md`](../README.md#standard-long-term-memory-evaluations--competitive-baselines).
 
 [^locomo-f1]: Token F1 (`f1_overall` in each run's `summary.json`) from the same LoCoMo runs as the J row, all 1,540 questions, read from `runs/locomo/` on the machine that produced them: Round 1 `20261020T173652Z-telarch-1af0c9af` (0.4297); shipped encrypted `20261021T052135Z-telarch-20dcb351` (0.4411) and `20261021T153720Z-telarch-232ea8cd` (0.4413), both J 0.7084; fit `20261021T050530Z-telarch-8df7b66f` (0.4615); dates `20261021T151246Z-telarch-ef7c4024` (0.4535); plaintext `20261021T052209Z-telarch-3e8ed52a` (0.4412); full context `20261020T180543Z-full-context-0c29090e` (0.4648). The delta is shipped minus full context, with no bootstrap interval computed for F1.
 
