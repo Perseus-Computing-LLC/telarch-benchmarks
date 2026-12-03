@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Published
+
+- telarch.ai, perseuscomputing.com, the brief and the READMEs now show this release's figures. Each is the median
+  of 5 runs at `v0.1.0-alpha.13` (`a4e0dd0`) on EC2 m8azn.metal-12xl, 2026-12-03 (telarch-brand `evidence/claims.json`,
+  ca86e0b), and replaces the `v0.1.0-alpha.12` figures. A change counts as real only when the two sets' run ranges do not
+  overlap. Figures that got worse:
+  - `harpe_large_p50_us`: `30.90 µs` -> `34.23 µs`. The runs were `30.19–32.02` and are now `33.49–34.64`, so the
+    change is real. Harpe moved from `0.1.0-alpha.12` to `0.1.0-alpha.15` between the runs. The cause is not yet
+    bisected.
+  - `harpe_small_p50_us`: `1.77 µs` -> `2.06 µs`. This is outside every earlier run, but the ranges overlap, so the
+    change is not established.
+  - `argus_verify_eps`: `2,506,211` -> `2,463,657` events/s. The ranges overlap, so the change is not established.
+  - `kib_put_ops`: `159,013` -> `158,948` ops/s. This is within run-to-run noise.
+
+  Real improvements:
+  - `harpe_curve_avg_us`: `17.2 µs` -> `16.1 µs`.
+  - `kib_lease32_ops`: `1,632,552` -> `1,720,214` ops/s.
+  - `argus_anchor_verify_eps`: `2,459,901` -> `2,516,594` events/s.
+
+  The non-timing results are unchanged.
+
 ## [0.1.0-alpha.13] - 2026-12-02
 
 This release measures `harpe 0.1.0-alpha.15`, `kibisis 0.1.0-alpha.19`, and `argus-ledger 0.1.0-alpha.11` on a clean
