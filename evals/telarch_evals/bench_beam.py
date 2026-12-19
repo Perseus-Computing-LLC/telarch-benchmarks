@@ -2,10 +2,14 @@
 
 Ten memory abilities, two questions per ability per conversation. The reader prompt is BEAM's
 answer_generation_for_rag; each answer is scored by BEAM's own evaluator for its ability, with
-gpt-4.1-mini at temperature 0 as the judge, as in BEAM's src/llm.py. A question's score is tau_norm
-for event ordering and llm_judge_score for the other abilities (report_results.py); an ability's
-score is the mean over conversations of each conversation's mean, and the overall score is the
-mean of the ability scores.
+gpt-4.1-mini at temperature 0 as the judge, as in BEAM's src/llm.py. A question's score is
+final_score (tau_norm x F1, from BEAM's event_ordering_score) for event ordering and llm_judge_score
+for the other abilities; an ability's score is the mean over conversations of each conversation's
+mean, and the overall score is the mean of the ability scores. Runs made before final_score scored
+event ordering with tau_norm, which gives an answer naming no reference event about 0.25; a scored
+run's manifest config says which (beam_event_ordering_score, absent on those earlier runs).
+
+--exclude-ids drops a fixed list of question ids before the run (exclusions.py); off by default.
 """
 
 from __future__ import annotations
@@ -17,11 +21,11 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from . import holdout
+from . import exclusions, holdout
 from .common import (Context, base_config, common_summary, mean, prompt_sha256, screen_row, screen_summary,
                      speaker_share)
 from .memory import Unit
-from .official import BEAM_ABILITIES, BeamOfficial
+from .official import BEAM_ABILITIES, BEAM_EVENT_ORDERING_SCORE, BeamOfficial
 from .runlog import RunLog, execute
 from .sources import beam_conversations, fetch, record, record_local
 
@@ -113,7 +117,7 @@ def _clean(value: Any) -> Any:
 
 def run(ctx: Context, *, size: str = "100K", conversations: list[str] | None = None, per_ability: int | None = None,
         abilities: list[str] | None = None, data_dir: Path | None = None, official: BeamOfficial | None = None,
-        reader_max_tokens: int = 2048, beam_unit: str = "turn") -> Path:
+        reader_max_tokens: int = 2048, beam_unit: str = "turn", exclude: exclusions.Exclusion | None = None) -> Path:
     if beam_unit not in BEAM_UNITS:
         raise ValueError(f"unknown BEAM unit {beam_unit!r}: one of {', '.join(BEAM_UNITS)}")
     official = official or BeamOfficial()
@@ -123,12 +127,30 @@ def run(ctx: Context, *, size: str = "100K", conversations: list[str] | None = N
     # The sealed holdout (holdout.py): whole conversations of this size.
     part = holdout.partition(f"beam/{size}/{Path(data_dir).name}" if data_dir else f"beam/{size}", every)
     read = holdout.plan(part, ctx.partition, ctx.prereg)
+    exclusions.check_prereg(ctx.prereg, ctx.partition, exclude)
     if ctx.partition:
         conv_ids = [c for c in conv_ids if c in read.selected]
+    # The questions to run, with the --exclude-ids list dropped: known before the run starts, so the manifest
+    # can say how many the list removed.
+    dropped = exclude.for_size(size) if exclude else frozenset()
+    expected = 0
+    excluded = 0
+    plan: list[tuple[str, list[tuple[str, int, dict]]]] = []
+    for conv in conv_ids:
+        probing = load_questions(size, conv, data_dir)
+        items = [(a, i, q) for a in abilities for i, q in enumerate((probing.get(a) or [])[:per_ability])]
+        kept = [(a, i, q) for a, i, q in items if f"{size}/{conv}/{a}/{i}" not in dropped]
+        excluded += len(items) - len(kept)
+        expected += len(kept)
+        plan.append((conv, kept))
     config = base_config(ctx, {"benchmark": "beam", "size": size, "conversations": conv_ids,
                                "per_ability": per_ability, "abilities": abilities, "reader_max_tokens": reader_max_tokens})
     if beam_unit != "turn":  # absent otherwise, so earlier runs' configs and their resumes are unchanged
         config["beam_unit"] = beam_unit
+    if not ctx.retrieval_only:  # a scored run says how event ordering was scored; a run without it used tau_norm
+        config["beam_event_ordering_score"] = BEAM_EVENT_ORDERING_SCORE
+    if exclude is not None:
+        config["exclude_ids"] = exclude.config(excluded)
     sources = [record("beam/compute_metrics.py"), record("beam/prompts.py")]
     for conv in conv_ids:
         for name in ("chat.json", "probing_questions/probing_questions.json"):
@@ -140,13 +162,6 @@ def run(ctx: Context, *, size: str = "100K", conversations: list[str] | None = N
         config["partition"] = read.config()
         sources += read.sources()
     log = RunLog(ctx.runs_root, "beam", config, sources, ctx.resume)
-    expected = 0
-    plan: list[tuple[str, list[tuple[str, int, dict]]]] = []
-    for conv in conv_ids:
-        probing = load_questions(size, conv, data_dir)
-        items = [(a, i, q) for a in abilities for i, q in enumerate((probing.get(a) or [])[:per_ability])]
-        expected += len(items)
-        plan.append((conv, items))
     holdout.record_read(log, read, conv_ids, expected, resumed=bool(ctx.resume))
 
     def jobs() -> Iterator[tuple[str, Any]]:
@@ -188,10 +203,17 @@ def run(ctx: Context, *, size: str = "100K", conversations: list[str] | None = N
             return screen_row(job_id, ability, memory, None, prompt)
 
         stop = execute(log, jobs(), screen, workers=ctx.workers, meter=ctx.meter, max_usd=None)
-        return log.finish(screen_summary(log.rows(), stop, expected, "beam", ()))
+        return log.finish(_excluded(screen_summary(log.rows(), stop, expected, "beam", ()), exclude, excluded))
 
     stop = execute(log, jobs(), work, workers=ctx.workers, meter=ctx.meter, max_usd=ctx.max_usd)
-    return log.finish(summarize(log.rows(), ctx.meter, stop, expected))
+    return log.finish(_excluded(summarize(log.rows(), ctx.meter, stop, expected), exclude, excluded))
+
+
+def _excluded(summary: dict, exclude: exclusions.Exclusion | None, excluded: int) -> dict:
+    if exclude is not None:  # absent otherwise, so summaries of runs without a list are unchanged
+        summary["excluded_ids"] = excluded
+        summary["exclude_ids_sha256"] = exclude.sha256
+    return summary
 
 
 def summarize(rows: list[dict], meter=None, stop: str | None = None, expected: int | None = None) -> dict:

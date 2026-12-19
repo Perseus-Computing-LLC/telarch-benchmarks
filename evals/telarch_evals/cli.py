@@ -8,6 +8,7 @@ LongMemEval, LoCoMo, BEAM and MemoryAgentBench.
   telarch-evals verify                                check the run ledger and the run files
   telarch-evals sources                               list the pinned inputs and their licenses
   telarch-evals holdout show|reads|seal               the sealed dev/holdout partition and its ledger receipts
+  telarch-evals beam --exclude-ids FILE|NAME          drop a fixed list of BEAM question ids (off by default)
   telarch-evals noise-floor CONTROL --replay RUN      what re-answering and re-judging identical contexts changes
   telarch-evals abstention-audit RUN_DIR              judge credit on abstention questions against the answers
 """
@@ -27,6 +28,7 @@ from . import (
     bench_locomo,
     bench_longmemeval,
     bench_memoryagentbench,
+    exclusions,
 )
 from .common import Context, OfflineClient
 from .llm import Cache, ChatClient, Meter
@@ -250,6 +252,11 @@ def build_parser() -> argparse.ArgumentParser:
     beam.add_argument("--beam-unit", choices=list(bench_beam.BEAM_UNITS), default="turn",
                       help="what one stored unit is: turn, a user message with the replies of its turn (default), "
                            "or message, one unit per message")
+    beam.add_argument("--exclude-ids", metavar="FILE|NAME",
+                      help="a JSON list of BEAM question ids (<size>/<conversation>/<ability>/<index>) to drop before the run, or "
+                           "the name of a shipped list: supermemory-20261208, the 58 questions Supermemory reported as "
+                           "defective on 2026-12-08. The manifest records the file's SHA-256 and how many questions it "
+                           "dropped. A holdout run needs exclude_ids_sha256 in its pre-registration (default: off)")
 
     ho = sub.add_parser("holdout", help="the sealed dev/holdout partition: show it, list the ledger's holdout reads, "
                                         "or write the seal file")
@@ -260,6 +267,9 @@ def build_parser() -> argparse.ArgumentParser:
     ho.add_argument("--ids", action="store_true", help="show: also print the holdout group ids")
     ho.add_argument("--runs-dir", type=Path, help="reads: one ledger directory (default: runs and screens)")
     ho.add_argument("--out", type=Path, help="seal: where to write the partition of every pinned benchmark")
+    ho.add_argument("--exclude-ids", metavar="FILE|NAME",
+                    help="show beam: also count the ids of this --exclude-ids list (a file or a shipped list name) "
+                         "that fall in the holdout and in the development groups of --size")
     nf = sub.add_parser("noise-floor", help="compare a control with --no-cache replays of it (same contexts, fresh "
                                             "reader and judge draws) and read candidates against that")
     nf.add_argument("control", type=Path)
@@ -398,7 +408,16 @@ def cmd_holdout(args: argparse.Namespace) -> int:
         if not args.benchmark:
             raise SystemExit("holdout show needs a benchmark: longmemeval, locomo or beam")
         part = _partitions([(args.benchmark, {"split": args.split, "size": args.size})])[0]
-        print(json.dumps({**part.describe(), **({"holdout": sorted(part.holdout)} if args.ids else {})}, indent=2))
+        shown = {**part.describe(), **({"holdout": sorted(part.holdout)} if args.ids else {})}
+        if args.exclude_ids:
+            if args.benchmark != "beam":
+                raise SystemExit("--exclude-ids lists BEAM question ids: use it with holdout show beam")
+            excl = exclusions.load(args.exclude_ids)
+            ids = excl.for_size(args.size)
+            held = sum(1 for i in ids if exclusions.parse_id(i)[1] in part.holdout)
+            shown["exclude_ids"] = {"file": excl.name, "sha256": excl.sha256, "listed": len(excl.ids),
+                                    "for_this_size": len(ids), "in_holdout": held, "in_dev": len(ids) - held}
+        print(json.dumps(shown, indent=2))
         return 0
     if not args.out:
         raise SystemExit("holdout seal needs --out FILE")
@@ -593,6 +612,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.holdout_prereg and bench not in PARTITIONED:
         raise SystemExit(f"--holdout-prereg: no holdout partition is defined for {bench}")
     partition, notice = resolve_partition(bench, args.partition, args.resume)
+    # Read and check the --exclude-ids list before any model client or run directory exists.
+    exclude = exclusions.load(args.exclude_ids) if getattr(args, "exclude_ids", None) else None
     if notice:
         print(notice, file=sys.stderr)
     if (getattr(args, "max_items", 0) or getattr(args, "max_items_file", None)
@@ -700,7 +721,7 @@ def main(argv: list[str] | None = None) -> int:
             out = bench_beam.run(ctx, size=args.size, conversations=convs, per_ability=args.per_ability,
                                  abilities=abilities, data_dir=args.data_dir,
                                  reader_max_tokens=args.reader_max_tokens or defaults["reader_max_tokens"],
-                                 beam_unit=args.beam_unit)
+                                 beam_unit=args.beam_unit, exclude=exclude)
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
     summary = json.loads((out / "summary.json").read_text("utf-8"))
