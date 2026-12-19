@@ -126,6 +126,10 @@ class LoCoMoJudge:
         return None
 
 
+# The per-question score of an event-ordering question: BEAM's final_score (tau_norm x F1). Runs record it in
+# their manifest config as beam_event_ordering_score; runs made before it scored tau_norm and have no such key.
+BEAM_EVENT_ORDERING_SCORE = "final_score"
+
 BEAM_ABILITIES = (
     "abstention", "contradiction_resolution", "event_ordering", "information_extraction",
     "instruction_following", "knowledge_update", "multi_session_reasoning", "preference_following",
@@ -137,8 +141,13 @@ class BeamOfficial:
     """BEAM's per-ability evaluators from compute_metrics.py and its prompts from prompts.py.
 
     Each evaluator is called as BEAM's run_evaluation.py calls it, with the judge passed as `model`.
-    The per-question score follows report_results.py: tau_norm for event ordering, llm_judge_score
-    for every other ability.
+    The per-question score is llm_judge_score for every ability but event ordering, as in BEAM's
+    report_results.py. Event ordering scores final_score = tau_norm x F1, the score BEAM's
+    event_ordering_score defines (BEAM_EVENT_ORDERING_SCORE). BEAM's report_results.py adds up tau_norm
+    instead, and so did this harness before final_score: tau_norm ranks the union of the reference and
+    the answer, so an answer naming none of the reference events still earns a rank correlation (an
+    empty answer averaged 0.2515 over BEAM's 200 event-ordering questions). Every evaluation result
+    keeps tau_norm, f1 and final_score, so either score can be recomputed from stored rows.
     """
 
     def __init__(self) -> None:
@@ -173,7 +182,13 @@ class BeamOfficial:
 
     @staticmethod
     def score(ability: str, result: dict) -> float:
-        return float(result["tau_norm"] if ability == "event_ordering" else result["llm_judge_score"])
+        if ability != "event_ordering":
+            return float(result["llm_judge_score"])
+        # final_score = tau_norm x f1. With no reference event matched (f1 == 0) it is 0 whatever tau_norm is,
+        # including an undefined tau (NaN, stored as None), which a list of identical lines produces.
+        if float(result["f1"]) == 0:
+            return 0.0
+        return float(result["final_score"])
 
 
 # The metric code of MemoryAgentBench's utils/eval_other_utils.py, in dependency order.

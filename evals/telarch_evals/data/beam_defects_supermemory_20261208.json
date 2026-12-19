@@ -1,0 +1,357 @@
+{
+  "name": "supermemory-20261208",
+  "benchmark": "beam",
+  "source": "https://supermemory.ai/blog/beam-benchmark-bugs/",
+  "published": "2026-12-08",
+  "note": "BEAM questions the source lists as defective: the expected answer or rubric is wrong (subtype names the kind of defect). Ids only, as <size>/<conversation>/<ability>/<index>, the id of a telarch-evals BEAM row. No question or chat text.",
+  "items": [
+    {
+      "id": "100K/2/abstention/0",
+      "ability": "abstention",
+      "group": "code_bug_1",
+      "subtype": "abstention_in_user_turn"
+    },
+    {
+      "id": "100K/9/abstention/0",
+      "ability": "abstention",
+      "group": "code_bug_1",
+      "subtype": "abstention_in_user_turn"
+    },
+    {
+      "id": "500K/1/abstention/1",
+      "ability": "abstention",
+      "group": "code_bug_1",
+      "subtype": "abstention_in_user_turn"
+    },
+    {
+      "id": "500K/2/abstention/1",
+      "ability": "abstention",
+      "group": "code_bug_1",
+      "subtype": "abstention_in_user_turn"
+    },
+    {
+      "id": "500K/5/abstention/1",
+      "ability": "abstention",
+      "group": "code_bug_1",
+      "subtype": "abstention_in_user_turn"
+    },
+    {
+      "id": "500K/7/abstention/1",
+      "ability": "abstention",
+      "group": "code_bug_1",
+      "subtype": "abstention_in_user_turn"
+    },
+    {
+      "id": "500K/14/abstention/1",
+      "ability": "abstention",
+      "group": "code_bug_1",
+      "subtype": "abstention_in_user_turn"
+    },
+    {
+      "id": "500K/19/abstention/1",
+      "ability": "abstention",
+      "group": "code_bug_1",
+      "subtype": "abstention_in_user_turn"
+    },
+    {
+      "id": "500K/26/abstention/0",
+      "ability": "abstention",
+      "group": "code_bug_1",
+      "subtype": "abstention_in_user_turn"
+    },
+    {
+      "id": "500K/29/abstention/0",
+      "ability": "abstention",
+      "group": "code_bug_1",
+      "subtype": "abstention_in_user_turn"
+    },
+    {
+      "id": "500K/30/abstention/0",
+      "ability": "abstention",
+      "group": "code_bug_1",
+      "subtype": "abstention_in_assistant_turn"
+    },
+    {
+      "id": "1M/1/abstention/1",
+      "ability": "abstention",
+      "group": "code_bug_1",
+      "subtype": "abstention_in_user_turn"
+    },
+    {
+      "id": "1M/3/abstention/1",
+      "ability": "abstention",
+      "group": "code_bug_1",
+      "subtype": "abstention_in_user_turn"
+    },
+    {
+      "id": "1M/5/abstention/1",
+      "ability": "abstention",
+      "group": "code_bug_1",
+      "subtype": "abstention_in_user_turn"
+    },
+    {
+      "id": "1M/13/abstention/1",
+      "ability": "abstention",
+      "group": "code_bug_1",
+      "subtype": "abstention_in_user_turn"
+    },
+    {
+      "id": "1M/17/abstention/1",
+      "ability": "abstention",
+      "group": "code_bug_1",
+      "subtype": "abstention_in_assistant_turn"
+    },
+    {
+      "id": "1M/25/abstention/1",
+      "ability": "abstention",
+      "group": "code_bug_1",
+      "subtype": "abstention_in_user_turn"
+    },
+    {
+      "id": "1M/28/abstention/1",
+      "ability": "abstention",
+      "group": "code_bug_1",
+      "subtype": "abstention_in_user_turn"
+    },
+    {
+      "id": "1M/29/abstention/0",
+      "ability": "abstention",
+      "group": "code_bug_1",
+      "subtype": "abstention_in_user_turn"
+    },
+    {
+      "id": "10M/2/abstention/0",
+      "ability": "abstention",
+      "group": "code_bug_1",
+      "subtype": "abstention_in_assistant_turn"
+    },
+    {
+      "id": "10M/3/abstention/0",
+      "ability": "abstention",
+      "group": "code_bug_1",
+      "subtype": "abstention_in_user_turn"
+    },
+    {
+      "id": "10M/9/abstention/0",
+      "ability": "abstention",
+      "group": "code_bug_1",
+      "subtype": "abstention_in_assistant_turn"
+    },
+    {
+      "id": "100K/9/knowledge_update/1",
+      "ability": "knowledge_update",
+      "group": "code_bug_1",
+      "subtype": "phantom_gold"
+    },
+    {
+      "id": "100K/10/knowledge_update/0",
+      "ability": "knowledge_update",
+      "group": "code_bug_1",
+      "subtype": "stale_gold"
+    },
+    {
+      "id": "100K/11/knowledge_update/0",
+      "ability": "knowledge_update",
+      "group": "code_bug_1",
+      "subtype": "phantom_gold"
+    },
+    {
+      "id": "100K/12/knowledge_update/0",
+      "ability": "knowledge_update",
+      "group": "code_bug_1",
+      "subtype": "phantom_gold"
+    },
+    {
+      "id": "100K/13/knowledge_update/0",
+      "ability": "knowledge_update",
+      "group": "code_bug_1",
+      "subtype": "stale_gold"
+    },
+    {
+      "id": "100K/18/knowledge_update/0",
+      "ability": "knowledge_update",
+      "group": "code_bug_1",
+      "subtype": "stale_gold"
+    },
+    {
+      "id": "500K/13/knowledge_update/0",
+      "ability": "knowledge_update",
+      "group": "code_bug_1",
+      "subtype": "stale_gold"
+    },
+    {
+      "id": "500K/16/knowledge_update/0",
+      "ability": "knowledge_update",
+      "group": "code_bug_1",
+      "subtype": "stale_gold"
+    },
+    {
+      "id": "500K/17/knowledge_update/0",
+      "ability": "knowledge_update",
+      "group": "code_bug_1",
+      "subtype": "stale_gold"
+    },
+    {
+      "id": "500K/21/knowledge_update/0",
+      "ability": "knowledge_update",
+      "group": "code_bug_1",
+      "subtype": "stale_gold"
+    },
+    {
+      "id": "500K/21/knowledge_update/1",
+      "ability": "knowledge_update",
+      "group": "code_bug_1",
+      "subtype": "stale_gold"
+    },
+    {
+      "id": "500K/24/knowledge_update/1",
+      "ability": "knowledge_update",
+      "group": "code_bug_1",
+      "subtype": "stale_gold"
+    },
+    {
+      "id": "500K/33/knowledge_update/0",
+      "ability": "knowledge_update",
+      "group": "code_bug_1",
+      "subtype": "stale_gold"
+    },
+    {
+      "id": "500K/34/knowledge_update/0",
+      "ability": "knowledge_update",
+      "group": "code_bug_1",
+      "subtype": "stale_gold"
+    },
+    {
+      "id": "1M/6/knowledge_update/1",
+      "ability": "knowledge_update",
+      "group": "code_bug_1",
+      "subtype": "phantom_gold"
+    },
+    {
+      "id": "1M/12/knowledge_update/0",
+      "ability": "knowledge_update",
+      "group": "code_bug_1",
+      "subtype": "stale_gold"
+    },
+    {
+      "id": "1M/16/knowledge_update/0",
+      "ability": "knowledge_update",
+      "group": "code_bug_1",
+      "subtype": "stale_gold"
+    },
+    {
+      "id": "1M/21/knowledge_update/1",
+      "ability": "knowledge_update",
+      "group": "code_bug_1",
+      "subtype": "stale_gold"
+    },
+    {
+      "id": "1M/24/knowledge_update/1",
+      "ability": "knowledge_update",
+      "group": "code_bug_1",
+      "subtype": "phantom_gold"
+    },
+    {
+      "id": "1M/26/knowledge_update/1",
+      "ability": "knowledge_update",
+      "group": "code_bug_1",
+      "subtype": "stale_gold"
+    },
+    {
+      "id": "1M/28/knowledge_update/1",
+      "ability": "knowledge_update",
+      "group": "code_bug_1",
+      "subtype": "stale_gold"
+    },
+    {
+      "id": "1M/30/knowledge_update/1",
+      "ability": "knowledge_update",
+      "group": "code_bug_1",
+      "subtype": "stale_gold"
+    },
+    {
+      "id": "1M/33/knowledge_update/0",
+      "ability": "knowledge_update",
+      "group": "code_bug_1",
+      "subtype": "stale_gold"
+    },
+    {
+      "id": "1M/35/knowledge_update/0",
+      "ability": "knowledge_update",
+      "group": "code_bug_1",
+      "subtype": "stale_gold"
+    },
+    {
+      "id": "10M/1/knowledge_update/1",
+      "ability": "knowledge_update",
+      "group": "code_bug_1",
+      "subtype": "stale_gold"
+    },
+    {
+      "id": "10M/2/knowledge_update/0",
+      "ability": "knowledge_update",
+      "group": "code_bug_1",
+      "subtype": "phantom_gold"
+    },
+    {
+      "id": "100K/17/temporal_reasoning/1",
+      "ability": "temporal_reasoning",
+      "group": "misc_dataset_bug",
+      "subtype": "wrong_arithmetic"
+    },
+    {
+      "id": "500K/17/temporal_reasoning/1",
+      "ability": "temporal_reasoning",
+      "group": "misc_dataset_bug",
+      "subtype": "wrong_arithmetic"
+    },
+    {
+      "id": "500K/23/temporal_reasoning/0",
+      "ability": "temporal_reasoning",
+      "group": "misc_dataset_bug",
+      "subtype": "leap_year_error"
+    },
+    {
+      "id": "500K/34/temporal_reasoning/0",
+      "ability": "temporal_reasoning",
+      "group": "misc_dataset_bug",
+      "subtype": "wrong_arithmetic"
+    },
+    {
+      "id": "1M/12/temporal_reasoning/0",
+      "ability": "temporal_reasoning",
+      "group": "misc_dataset_bug",
+      "subtype": "wrong_arithmetic"
+    },
+    {
+      "id": "1M/18/temporal_reasoning/1",
+      "ability": "temporal_reasoning",
+      "group": "misc_dataset_bug",
+      "subtype": "leap_year_error"
+    },
+    {
+      "id": "1M/24/temporal_reasoning/0",
+      "ability": "temporal_reasoning",
+      "group": "misc_dataset_bug",
+      "subtype": "rubric_typo"
+    },
+    {
+      "id": "1M/34/temporal_reasoning/0",
+      "ability": "temporal_reasoning",
+      "group": "misc_dataset_bug",
+      "subtype": "leap_year_error"
+    },
+    {
+      "id": "10M/2/temporal_reasoning/1",
+      "ability": "temporal_reasoning",
+      "group": "misc_dataset_bug",
+      "subtype": "rubric_typo"
+    },
+    {
+      "id": "10M/3/temporal_reasoning/1",
+      "ability": "temporal_reasoning",
+      "group": "misc_dataset_bug",
+      "subtype": "wrong_arithmetic"
+    }
+  ]
+}

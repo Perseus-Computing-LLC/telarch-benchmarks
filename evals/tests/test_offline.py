@@ -288,7 +288,7 @@ class FakeBeam:
     def evaluate(self, ability, rubric, response, question, judge):
         judge.invoke(f"{rubric} {response}")
         if ability == "event_ordering":
-            return {"tau_norm": 0.5, "llm_judge_score": 1.0}
+            return {"tau_norm": 0.5, "f1": 1.0, "final_score": 0.5, "llm_judge_score": 1.0}
         return {"llm_judge_score": 1.0 if "Lisbon" in response else 0.0}
 
 
